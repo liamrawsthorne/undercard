@@ -1,0 +1,12 @@
+{
+  "name": "Undercard",
+  "repo": "liamrawsthorne/undercard",
+  "days_ahead": 30,
+  "areas": [
+    {"id": "glasgow", "name": "Glasgow", "lat": 55.8609, "lon": -4.2514, "radius_miles": 6},
+    {"id": "edinburgh", "name": "Edinburgh", "lat": 55.9533, "lon": -3.1883, "radius_miles": 6}
+  ],
+  "sizes": {"small_max_fans": 20000, "rising_max_fans": 100000, "big_min_price": 60},
+  "deezer_budget": 700,
+  "approved_label": "approved"
+}

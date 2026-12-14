@@ -1,0 +1,64 @@
+<!DOCTYPE html>
+<html lang="en-GB">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <script>
+    (function () {
+      var t; try { t = localStorage.getItem("undercard-theme"); } catch (e) {}
+      if (t !== "light" && t !== "dark") t = window.matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light";
+      document.documentElement.dataset.theme = t;
+    })();
+  </script>
+  <title>About Undercard</title>
+  <meta name="description" content="How Undercard finds small gigs, decides what counts as small, and how venues and artists can add theirs.">
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%2312142a'/%3E%3Cpath d='M7 10h18v4a2 2 0 0 0 0 4v4H7v-4a2 2 0 0 0 0-4z' fill='%23ff3b7a'/%3E%3C/svg%3E">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Big+Shoulders+Display:wght@700;800&family=Figtree:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <header class="top">
+    <a class="brand" href="./" aria-label="Undercard home">
+      <svg class="brand-mark" viewBox="0 0 32 32" aria-hidden="true"><path d="M5 9h22v5a2.5 2.5 0 0 0 0 5v5H5v-5a2.5 2.5 0 0 0 0-5z"/></svg>
+      <span>Undercard</span>
+    </a>
+    <div class="top-links"><a href="./">Back to the gigs</a></div>
+  </header>
+
+  <main class="panel prose">
+    <h1>Small rooms are half empty. Some of those spaces are yours.</h1>
+    <p>In 2025, the UK's grassroots venues sold 38.7% of the tickets at their ticketed shows: an average of 122 people in a room built for 316. Gig apps tell you when an act you already play comes to town. They can't tell you about the act you'd love but haven't heard yet, playing ten minutes away tonight. Undercard does that.</p>
+
+    <h2>What it does</h2>
+    <ul>
+      <li><b>Every small gig on one map.</b> It checks Ticketmaster and Skiddle every few hours, and takes gigs that venues and artists add themselves. Some gigs are listed in only one of those places, so it checks them all.</li>
+      <li><b>Says how small each act is.</b> It looks up every act on Deezer, a music streaming service with a free, open catalogue, and reads its fan count.</li>
+      <li><b>Matches what you listen to.</b> Add a few artists, and Undercard highlights small acts that Deezer lists as similar.</li>
+      <li><b>Lets you listen first.</b> A short preview plays before you commit to a ticket.</li>
+      <li><b>Gets you there and home.</b> It shows how far you'd walk, the nearest station, and the trains after the gig.</li>
+    </ul>
+
+    <h2>What counts as small</h2>
+    <p>The biggest act on the bill decides. Under 20,000 Deezer fans is a small act, and up to 100,000 is a rising act. Anything bigger, or any gig whose cheapest ticket is £60 or more, is a big show. Acts we can't find on Deezer are marked "too new to size" and count as small, because they usually are. When two acts share a name, Undercard assumes the smaller one and says the size is unsure.</p>
+    <p>Deezer is less popular in the UK than Spotify, so its fan counts are lower. They still put acts in the right order, which is what the sizes need.</p>
+
+    <h2 id="add">Add a gig</h2>
+    <p>Putting on a gig that isn't on Ticketmaster or Skiddle? Add it with <a id="add-form" href="#">the gig form</a>. It needs a free GitHub account for now. We check each gig before it appears, usually within a day.</p>
+
+    <h2>Your privacy</h2>
+    <p>The artists you add, your home station and your settings stay in your browser. When you add an artist, your browser asks Deezer for it directly. Undercard has no accounts and no tracking, and it doesn't keep your location.</p>
+
+    <h2>Who made it</h2>
+    <p>Undercard is a service design project by <a href="https://liamrawsthorne.com">Liam Rawsthorne</a>, built on research into why small gigs lose their audience. The code is open on <a id="repo-link" href="https://github.com/liamrawsthorne">GitHub</a>.</p>
+  </main>
+  <script>
+    fetch("data/gigs.json", { cache: "no-cache" }).then(function (r) { return r.json(); }).then(function (d) {
+      if (!d.repo) return;
+      document.getElementById("add-form").href = "https://github.com/" + d.repo + "/issues/new?template=add-a-gig.yml";
+      document.getElementById("repo-link").href = "https://github.com/" + d.repo;
+    }).catch(function () {});
+  </script>
+</body>
+</html>

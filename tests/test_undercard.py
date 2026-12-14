@@ -1,0 +1,208 @@
+import json
+import sys
+import tempfile
+import unittest
+from datetime import datetime, timezone
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+
+from sg import artists, build, places, sample, sources  # noqa: E402
+from sg.common import geohash, money, norm, walk_minutes  # noqa: E402
+
+CONFIG = json.loads((Path(__file__).resolve().parents[1] / "deploy" / "config.json").read_text())
+AREA = CONFIG["areas"][0]
+
+
+def tm(**over):
+    event = {
+        "name": "Hollow Saints", "id": "Z1", "url": "https://www.ticketmaster.co.uk/event/Z1",
+        "dates": {"start": {"localDate": "2027-01-22", "localTime": "19:30:00"}, "status": {"code": "onsale"}},
+        "priceRanges": [{"type": "standard", "currency": "GBP", "min": 12.5, "max": 15}],
+        "classifications": [{"segment": {"name": "Music"}, "genre": {"name": "Rock"}, "subGenre": {"name": "Indie Rock"}}],
+        "_embedded": {
+            "venues": [{"name": "Basement Bar", "id": "V1", "city": {"name": "Glasgow"}, "address": {"line1": "1 Sauchiehall St"},
+                        "postalCode": "G2 3JD", "location": {"latitude": "55.8653", "longitude": "-4.2668"}}],
+            "attractions": [{"name": "Hollow Saints", "id": "A1"}, {"name": "Mara Lund", "id": "A2"}],
+        },
+    }
+    event.update(over)
+    return event
+
+
+def sk(**over):
+    event = {
+        "id": "991", "eventname": "Hollow Saints + Mara Lund", "cancelled": "0", "date": "2027-01-22",
+        "startdate": "2027-01-22T19:30:00+00:00", "link": "https://www.skiddle.com/e/991",
+        "entryprice": "£12.50", "MinPrice": "12.50", "openingtimes": {"doorsopen": "19:00"},
+        "venue": {"id": 5, "name": "The Basement Bar", "town": "Glasgow", "postcode": "G2 3JD",
+                  "latitude": 55.86535, "longitude": -4.26685},
+        "artists": [{"artistid": "1", "name": "Hollow Saints"}],
+        "genres": [{"genreid": "3", "name": "Indie"}],
+    }
+    event.update(over)
+    return event
+
+
+class Names(unittest.TestCase):
+    def test_norm(self):
+        self.assertEqual(norm("The Hug & Pint"), "hug and pint")
+        self.assertEqual(norm("Sigur Rós"), "sigur ros")
+        self.assertEqual(norm("Nice 'N' Sleazy"), norm("Nice N Sleazy"))
+
+    def test_money(self):
+        self.assertEqual(money("£10.00"), 10.0)
+        self.assertEqual(money("Free entry"), 0.0)
+        self.assertIsNone(money("tbc"))
+        self.assertEqual(money(7), 7.0)
+
+    def test_performers_from_title(self):
+        self.assertEqual(sources.performers_from_title("Hollow Saints + Mara Lund (Album Launch)"), ["Hollow Saints", "Mara Lund"])
+        self.assertEqual(sources.performers_from_title("Tidewater w/ Night Bus Choir"), ["Tidewater", "Night Bus Choir"])
+        self.assertEqual(sources.performers_from_title("Glass Orchard - The Long Way Home Tour"), ["Glass Orchard"])
+        self.assertEqual(sources.performers_from_title("Mumford & Sons"), ["Mumford & Sons"])
+
+    def test_geohash(self):
+        self.assertEqual(geohash(57.64911, 10.40744, 11), "u4pruydqqvj")
+
+    def test_walk(self):
+        self.assertEqual(walk_minutes(1.0), 15)
+
+
+class Sources(unittest.TestCase):
+    def test_ticketmaster(self):
+        g = sources.tm_event(tm(), "glasgow")
+        self.assertEqual(g["performers"], ["Hollow Saints", "Mara Lund"])
+        self.assertEqual(g["time"], "19:30")
+        self.assertEqual(g["price_min"], 12.5)
+        self.assertEqual(g["genres"], ["Rock", "Indie Rock"])
+        self.assertAlmostEqual(g["venue"]["lat"], 55.8653)
+
+    def test_ticketmaster_skips_junk_and_cancelled(self):
+        self.assertIsNone(sources.tm_event(tm(name="Hollow Saints - Car Park"), "glasgow"))
+        cancelled = tm()
+        cancelled["dates"]["status"]["code"] = "cancelled"
+        self.assertIsNone(sources.tm_event(cancelled, "glasgow"))
+
+    def test_skiddle(self):
+        g = sources.sk_event(sk(), "glasgow")
+        self.assertEqual(g["performers"], ["Hollow Saints"])
+        self.assertEqual(g["time"], "19:30")
+        self.assertEqual(g["doors"], "19:00")
+        self.assertEqual(g["price_min"], 12.5)
+        self.assertIsNone(sources.sk_event(sk(cancelled="1"), "glasgow"))
+
+    def test_skiddle_without_artists_reads_the_title(self):
+        g = sources.sk_event(sk(artists=[]), "glasgow")
+        self.assertEqual(g["performers"], ["Hollow Saints", "Mara Lund"])
+
+    def test_issue_form(self):
+        body = ("### Who is playing\n\nHollow Saints\nMara Lund\n\n### Venue\n\nBasement Bar\n\n"
+                "### Venue postcode\n\nG2 3JD\n\n### Date\n\n2027-01-22\n\n### Start time\n\n20:00\n\n"
+                "### Price\n\nFree\n\n### Ticket or info link\n\n_No response_\n\n### Genre\n\nIndie\n\n### You are\n\nThe venue")
+        issue = {"number": 7, "body": body, "html_url": "https://github.com/x/y/issues/7"}
+        g = sources.issue_gig(issue, CONFIG["areas"], {}, geocode=lambda pc: (55.8653, -4.2668))
+        self.assertEqual(g["performers"], ["Hollow Saints", "Mara Lund"])
+        self.assertEqual(g["price_min"], 0.0)
+        self.assertEqual(g["url"], "https://github.com/x/y/issues/7")
+        self.assertEqual(g["area"], "glasgow")
+        far = sources.issue_gig(issue, CONFIG["areas"], {}, geocode=lambda pc: (51.5, -0.12))
+        self.assertIsNone(far)
+
+
+class Merging(unittest.TestCase):
+    def test_same_gig_from_two_sources_merges(self):
+        raw = [sources.tm_event(tm(), "glasgow"), sources.sk_event(sk(), "glasgow")]
+        venues = places.Venues()
+        gigs = build.merge(raw, venues, "2027-01-01")
+        self.assertEqual(len(gigs), 1)
+        self.assertEqual(len(venues.items), 1)
+        self.assertEqual({l["source"] for l in gigs[0]["links"]}, {"ticketmaster", "skiddle"})
+        self.assertEqual(gigs[0]["acts"], ["Hollow Saints", "Mara Lund"])
+
+    def test_past_gigs_dropped(self):
+        gigs = build.merge([sources.tm_event(tm(), "glasgow")], places.Venues(), "2027-02-01")
+        self.assertEqual(gigs, [])
+
+    def test_different_venues_stay_apart(self):
+        a = {"name": "Basement Bar", "lat": 55.8653, "lon": -4.2668}
+        b = {"name": "Basement Bar", "lat": 55.9487, "lon": -3.1872}
+        c = {"name": "Kiln Rooms", "lat": 55.8654, "lon": -4.2669}
+        self.assertFalse(places.same_venue(a, b))
+        self.assertFalse(places.same_venue(a, c))
+
+
+class Sizes(unittest.TestCase):
+    S = CONFIG["sizes"]
+
+    def test_junk_duplicates_are_not_rivals(self):
+        def fake(path, params):
+            if path == "/search/artist":
+                return {"data": [{"id": 9, "name": "Wet Leg", "nb_fan": 1}, {"id": 8, "name": "Wet Leg", "nb_fan": 240000}]}
+            return {"data": []}
+        original = artists._deezer
+        artists._deezer = fake
+        try:
+            e = artists.lookup("Wet Leg")
+        finally:
+            artists._deezer = original
+        self.assertEqual((e["deezer_id"], e["fans"], e["ambiguous"]), (8, 240000, False))
+
+    def test_sizes(self):
+        self.assertEqual(artists.size_of([2140, 300], 8, self.S), "small")
+        self.assertEqual(artists.size_of([45000], 15, self.S), "rising")
+        self.assertEqual(artists.size_of([150000, 200], 25, self.S), "big")
+        self.assertEqual(artists.size_of([None], 8, self.S), "unknown")
+        self.assertEqual(artists.size_of([500], 75, self.S), "big")
+
+    def test_lookup_takes_the_popular_match_and_flags_rivals(self):
+        calls = []
+
+        def fake(path, params):
+            calls.append(path)
+            if path == "/search/artist":
+                return {"data": [{"id": 2, "name": "Ghost", "nb_fan": 310},
+                                 {"id": 1, "name": "Ghost", "nb_fan": 900000},
+                                 {"id": 4, "name": "Ghost", "nb_fan": 1},
+                                 {"id": 3, "name": "Ghost Town", "nb_fan": 50}]}
+            return {"data": [{"name": "Somebody"}]}
+        original = artists._deezer
+        artists._deezer = fake
+        try:
+            e = artists.lookup("Ghost")
+        finally:
+            artists._deezer = original
+        self.assertEqual(e["deezer_id"], 1)
+        self.assertTrue(e["ambiguous"])
+        self.assertEqual(e["related"], ["Somebody"])
+
+
+class Stations(unittest.TestCase):
+    def test_nearest(self):
+        s = places.nearest_station(55.8653, -4.2668, places.FALLBACK_STATIONS)
+        self.assertEqual(s["crs"], "CHC")
+        self.assertIsNone(places.nearest_station(60.0, -1.0, places.FALLBACK_STATIONS))
+
+
+class Site(unittest.TestCase):
+    def test_sample_site_builds(self):
+        now = datetime(2027, 1, 18, 12, tzinfo=timezone.utc)
+        data = sample.make(CONFIG, now, [list(s) for s in places.FALLBACK_STATIONS])
+        self.assertTrue(data["sample"])
+        self.assertGreater(len(data["gigs"]), 30)
+        ids = [g["id"] for g in data["gigs"]]
+        self.assertEqual(len(ids), len(set(ids)))
+        for g in data["gigs"]:
+            self.assertIn(g["venue"], data["venues"])
+            for a in g["acts"]:
+                self.assertIn(a, data["acts"])
+        root = Path(__file__).resolve().parents[1]
+        with tempfile.TemporaryDirectory() as tmp:
+            build.publish(data, Path(tmp) / "site", root / "web")
+            written = json.loads((Path(tmp) / "site" / "data" / "gigs.json").read_text())
+            self.assertEqual(len(written["gigs"]), len(data["gigs"]))
+            self.assertIn("style.css?v=", (Path(tmp) / "site" / "index.html").read_text())
+
+
+if __name__ == "__main__":
+    unittest.main()

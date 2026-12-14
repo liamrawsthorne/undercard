@@ -1,0 +1,105 @@
+# Fetches the gigs every three hours, keeps the caches on the "data" branch, and publishes
+# the site with GitHub Pages. A push to main, or approving a gig added through the issue
+# form, also runs it.
+#
+# One-time setup:
+#   Settings > Pages > Build and deployment > Source: GitHub Actions
+#   Settings > Secrets and variables > Actions: TICKETMASTER_API_KEY and SKIDDLE_API_KEY
+#   Issues > Labels: create "approved" (and "gig", which the form adds)
+# With neither key set, the site is built from made-up sample gigs.
+
+name: Update Undercard
+
+on:
+  schedule:
+    - cron: "7 */3 * * *"
+  push:
+    branches: [main]
+  workflow_dispatch:
+  issues:
+    types: [labeled, unlabeled, closed, reopened, edited]
+
+permissions:
+  contents: write
+  pages: write
+  id-token: write
+  issues: read
+
+concurrency:
+  group: undercard
+  cancel-in-progress: false
+
+jobs:
+  update:
+    # For issue events, only run when the issue is (or was) an approved gig.
+    if: >-
+      github.event_name != 'issues' ||
+      contains(github.event.issue.labels.*.name, 'approved') ||
+      github.event.label.name == 'approved'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    environment:
+      name: github-pages
+      url: ${{ steps.deploy.outputs.page_url || steps.deploy-again.outputs.page_url || steps.deploy-last.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@v6
+
+      - name: Get the saved caches
+        run: |
+          mkdir -p state
+          if git ls-remote --exit-code --heads origin data >/dev/null; then
+            git fetch --depth=1 origin data
+            git archive FETCH_HEAD | tar -x -C state
+            echo "Restored: $(ls state | tr '\n' ' ')"
+          else
+            echo "No caches yet: starting fresh"
+          fi
+
+      - name: Fetch the gigs and build the site
+        env:
+          TICKETMASTER_API_KEY: ${{ secrets.TICKETMASTER_API_KEY }}
+          SKIDDLE_API_KEY: ${{ secrets.SKIDDLE_API_KEY }}
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          if [ -z "$TICKETMASTER_API_KEY" ] && [ -z "$SKIDDLE_API_KEY" ]; then
+            echo "No listing keys yet: building from sample gigs"
+            python3 undercard.py sample --config deploy/config.json
+          else
+            python3 undercard.py update --config deploy/config.json
+          fi
+
+      - name: Save the caches
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          [ -n "$(ls -A state 2>/dev/null)" ] || exit 0
+          cd state
+          git init -q -b data
+          printf 'Undercard caches, replaced on every run.\n' > README.md
+          git add . && git -c user.name="undercard" -c user.email="41898282+github-actions[bot]@users.noreply.github.com" commit -q -m "Caches at $(date -u +%Y-%m-%dT%H:%MZ)"
+          git push -q -f "https://x-access-token:${GITHUB_TOKEN}@github.com/${GITHUB_REPOSITORY}.git" HEAD:data
+
+      - uses: actions/configure-pages@v5
+      - uses: actions/upload-pages-artifact@v5
+        with:
+          path: site
+
+      # GitHub sometimes takes a few seconds to list a newly uploaded artifact, and
+      # deploy-pages fails with "No artifacts named github-pages" if it looks too soon.
+      # It fails before creating a deployment, so trying again is safe.
+      - id: deploy
+        continue-on-error: true
+        uses: actions/deploy-pages@v5
+      - name: Wait for GitHub to list the upload
+        if: steps.deploy.outcome == 'failure'
+        run: sleep 20
+      - id: deploy-again
+        if: steps.deploy.outcome == 'failure'
+        continue-on-error: true
+        uses: actions/deploy-pages@v5
+      - name: Wait a little longer
+        if: steps.deploy.outcome == 'failure' && steps.deploy-again.outcome == 'failure'
+        run: sleep 60
+      - id: deploy-last
+        if: steps.deploy.outcome == 'failure' && steps.deploy-again.outcome == 'failure'
+        uses: actions/deploy-pages@v5

@@ -1,0 +1,493 @@
+/* Undercard: small gigs near you, on a map. Plain JavaScript, no build step. */
+(function () {
+  "use strict";
+
+  var KEY = "undercard-";
+  var data = null, map = null, markers = null, youMarker = null, tiles = null;
+  var state = {
+    area: load("area", "all"),
+    when: "tonight",
+    size: load("size", "small"),
+    price: "any",
+    dist: "any",
+    venue: null,
+    likes: load("likes", []),
+    home: load("home", null),
+    pos: null
+  };
+  var playing = null;
+
+  function load(k, d) {
+    try { var v = localStorage.getItem(KEY + k); return v === null ? d : JSON.parse(v); } catch (e) { return d; }
+  }
+  function save(k, v) { try { localStorage.setItem(KEY + k, JSON.stringify(v)); } catch (e) {} }
+  function $(id) { return document.getElementById(id); }
+  function esc(s) {
+    return String(s == null ? "" : s).replace(/[&<>"']/g, function (c) {
+      return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c];
+    });
+  }
+  function safeUrl(u) { return /^https?:\/\//i.test(u || "") ? u : null; }
+
+  // The same folding as the Python side, so names match across the two.
+  function norm(t) {
+    if (!t) return "";
+    t = String(t).normalize("NFKD").replace(/[̀-ͯ]/g, "").toLowerCase();
+    t = t.replace(/&/g, " and ").replace(/['’]/g, "").replace(/[^a-z0-9]+/g, " ").trim();
+    return t.replace(/^the /, "").replace(/\s+/g, " ");
+  }
+
+  // ---------------------------------------------------------------- dates
+
+  function ukDate(d) { return d.toLocaleDateString("en-CA", { timeZone: "Europe/London" }); }
+  function addDays(iso, n) {
+    var d = new Date(iso + "T12:00:00Z"); d.setUTCDate(d.getUTCDate() + n); return d.toISOString().slice(0, 10);
+  }
+  function dayLabel(iso, today) {
+    if (iso === today) return "Tonight";
+    if (iso === addDays(today, 1)) return "Tomorrow";
+    return new Date(iso + "T12:00:00Z").toLocaleDateString("en-GB", { weekday: "long", day: "numeric", month: "long", timeZone: "UTC" });
+  }
+  function nowMinutes() {
+    var p = new Date().toLocaleTimeString("en-GB", { timeZone: "Europe/London", hour12: false }).split(":");
+    return +p[0] * 60 + +p[1];
+  }
+
+  // ---------------------------------------------------------------- distances
+
+  function km(a, b, c, d) {
+    var r = 6371, p1 = a * Math.PI / 180, p2 = c * Math.PI / 180;
+    var dp = p2 - p1, dl = (d - b) * Math.PI / 180;
+    var h = Math.sin(dp / 2) * Math.sin(dp / 2) + Math.cos(p1) * Math.cos(p2) * Math.sin(dl / 2) * Math.sin(dl / 2);
+    return 2 * r * Math.asin(Math.sqrt(h));
+  }
+  function walkMin(k) { return Math.max(1, Math.round(k * 1.25 / 5 * 60)); }
+  function walkFromYou(v) { return state.pos ? walkMin(km(state.pos.lat, state.pos.lon, v.lat, v.lon)) : null; }
+
+  // ---------------------------------------------------------------- taste
+
+  function likedKeys() {
+    var direct = {}, similar = {};
+    state.likes.forEach(function (l) {
+      direct[l.key] = l.name;
+      (l.related || []).forEach(function (r) { if (!similar[r]) similar[r] = l.name; });
+    });
+    return { direct: direct, similar: similar };
+  }
+
+  function matchFor(gig, liked) {
+    if (!state.likes.length) return null;
+    var best = null;
+    gig.acts.forEach(function (key) {
+      var act = data.acts[key] || {};
+      if (liked.direct[key]) { best = { strong: true, text: "You listen to " + act.name }; return; }
+      if (best && best.strong) return;
+      if (liked.similar[key]) { best = best || { text: "Sounds like " + liked.similar[key] }; return; }
+      var rel = (act.related || []).map(norm);
+      for (var i = 0; i < state.likes.length; i++) {
+        if (rel.indexOf(state.likes[i].key) >= 0) { best = best || { text: "Sounds like " + state.likes[i].name }; return; }
+      }
+    });
+    return best;
+  }
+
+  function jsonp(url) {
+    return new Promise(function (resolve, reject) {
+      var cb = "dz" + Math.random().toString(36).slice(2);
+      var s = document.createElement("script");
+      var timer = setTimeout(function () { done(); reject(new Error("timeout")); }, 9000);
+      function done() { clearTimeout(timer); try { delete window[cb]; } catch (e) { window[cb] = undefined; } s.remove(); }
+      window[cb] = function (d) { done(); resolve(d); };
+      s.onerror = function () { done(); reject(new Error("network")); };
+      s.src = url + (url.indexOf("?") >= 0 ? "&" : "?") + "output=jsonp&callback=" + cb;
+      document.head.appendChild(s);
+    });
+  }
+
+  function addLike(name) {
+    var status = $("like-status");
+    var key = norm(name);
+    if (!key) return;
+    if (state.likes.some(function (l) { return l.key === key; })) { status.textContent = name + " is already on your list."; return; }
+    if (state.likes.length >= 12) { status.textContent = "That's 12 artists. Remove one to add another."; return; }
+    status.textContent = "Looking up " + name + "…";
+    jsonp("https://api.deezer.com/search/artist?limit=10&q=" + encodeURIComponent(name)).then(function (res) {
+      var found = (res && res.data) || [];
+      var pick = found.filter(function (a) { return norm(a.name) === key; })[0] || found[0];
+      if (!pick) throw new Error("none");
+      return jsonp("https://api.deezer.com/artist/" + pick.id + "/related?limit=40").then(function (rel) {
+        return { name: pick.name, key: norm(pick.name), id: pick.id,
+                 related: ((rel && rel.data) || []).map(function (a) { return norm(a.name); }) };
+      });
+    }).then(function (like) {
+      state.likes.push(like); save("likes", state.likes);
+      status.textContent = "Added " + like.name + ".";
+      $("like-input").value = "";
+      renderLikes(); render();
+    }).catch(function () {
+      status.textContent = "Couldn't find " + name + ". Check the spelling, or try another artist.";
+    });
+  }
+
+  function renderLikes() {
+    var ul = $("likes");
+    ul.innerHTML = state.likes.map(function (l, i) {
+      return '<li><span>' + esc(l.name) + '</span><button type="button" data-remove="' + i + '" aria-label="Remove ' + esc(l.name) + '">×</button></li>';
+    }).join("");
+    $("taste-sub").textContent = state.likes.length
+      ? "Matching against " + state.likes.map(function (l) { return l.name; }).slice(0, 3).join(", ") + (state.likes.length > 3 ? " and " + (state.likes.length - 3) + " more" : "") + "."
+      : "Add a few artists and we'll pick out small acts that sound like them.";
+  }
+
+  // ---------------------------------------------------------------- previews
+
+  function preview(btn) {
+    var id = btn.getAttribute("data-deezer"), name = btn.getAttribute("data-name");
+    var audio = $("player");
+    if (playing === btn) { audio.pause(); return; }
+    stopPlaying();
+    btn.classList.add("is-loading");
+    btn.querySelector("span").textContent = "Loading…";
+    jsonp("https://api.deezer.com/artist/" + encodeURIComponent(id) + "/top?limit=3").then(function (res) {
+      var track = ((res && res.data) || []).filter(function (t) { return t.preview; })[0];
+      if (!track) throw new Error("none");
+      audio.src = track.preview;
+      return audio.play().then(function () {
+        playing = btn;
+        btn.classList.remove("is-loading"); btn.classList.add("is-playing");
+        btn.querySelector("svg").innerHTML = '<path d="M7 5h4v14H7zM13 5h4v14h-4z"/>';
+        btn.querySelector("span").textContent = "Pause “" + track.title + "”";
+      });
+    }).catch(function () {
+      btn.classList.remove("is-loading");
+      btn.querySelector("span").textContent = "No preview for " + name;
+      btn.disabled = true;
+    });
+  }
+  function stopPlaying() {
+    if (!playing) return;
+    playing.classList.remove("is-playing");
+    playing.querySelector("svg").innerHTML = '<path d="M8 5v14l11-7z"/>';
+    playing.querySelector("span").textContent = "Listen to " + playing.getAttribute("data-name");
+    playing = null;
+  }
+
+  // ---------------------------------------------------------------- filtering
+
+  function sizeOk(g) {
+    if (state.size === "all") return true;
+    if (state.size === "rising") return g.size !== "big";
+    return g.size === "small" || g.size === "unknown";
+  }
+  function priceOk(g) {
+    if (state.price === "any") return true;
+    if (state.price === "free") return g.price_min === 0;
+    return g.price_min != null && g.price_min < 15;
+  }
+  function whenOk(g, today) {
+    if (state.when === "tonight") {
+      if (g.date !== today) return false;
+      if (!g.time) return true;
+      var t = g.time.split(":"); return (+t[0] * 60 + +t[1]) > nowMinutes() - 150;
+    }
+    if (state.when === "week") return g.date < addDays(today, 7);
+    return true;
+  }
+  function baseFiltered() {
+    var today = ukDate(new Date());
+    return data.gigs.filter(function (g) {
+      var v = data.venues[g.venue];
+      if (!v) return false;
+      if (state.area !== "all" && v.area !== state.area) return false;
+      if (!whenOk(g, today) || !sizeOk(g) || !priceOk(g)) return false;
+      if (state.dist !== "any" && state.pos && walkFromYou(v) > +state.dist) return false;
+      return true;
+    });
+  }
+
+  // ---------------------------------------------------------------- rendering
+
+  function fmtFans(n) {
+    if (n == null) return null;
+    if (n >= 1000) return (n >= 10000 ? Math.round(n / 1000) : (Math.round(n / 100) / 10)) + "k fans";
+    return n + " fan" + (n === 1 ? "" : "s");
+  }
+  function sizeLabel(g) {
+    var top = null, unsure = false;
+    g.acts.forEach(function (k) { var a = data.acts[k] || {}; if (a.fans != null && (top == null || a.fans > top)) top = a.fans; if (a.unsure) unsure = true; });
+    var fans = fmtFans(top);
+    var text = { small: "Small act", rising: "Rising act", big: "Big show", unknown: "Too new to size" }[g.size] || "";
+    if (fans && g.size !== "unknown") text += ", " + fans;
+    if (unsure) text += " (size unsure)";
+    return text;
+  }
+  function price(g) {
+    if (g.price_min === 0) return "Free";
+    if (g.price_min == null) return "Price tbc";
+    var lo = "£" + (g.price_min % 1 ? g.price_min.toFixed(2) : g.price_min);
+    if (g.price_max && g.price_max > g.price_min) lo += "+";
+    return lo;
+  }
+  var SOURCE_NAMES = { ticketmaster: "Ticketmaster", skiddle: "Skiddle", added: "the venue or artist" };
+
+  function trainsLink(g, v) {
+    if (!v.station) return "";
+    var t = (g.time || "20:00").split(":");
+    var end = Math.min(23 * 60 + 30, +t[0] * 60 + +t[1] + 150);
+    var hhmm = String(Math.floor(end / 60)).padStart(2, "0") + String(end % 60).padStart(2, "0");
+    var label = hhmm.slice(0, 2) + ":" + hhmm.slice(2);
+    var url, text;
+    if (state.home && state.home.crs && state.home.crs !== v.station.crs) {
+      url = "https://www.realtimetrains.co.uk/search/simple/gb-nr:" + v.station.crs + "/to/gb-nr:" + state.home.crs + "/" + g.date + "/" + hhmm;
+      text = "Trains to " + state.home.name + " after " + label;
+    } else {
+      url = "https://www.realtimetrains.co.uk/search/simple/gb-nr:" + v.station.crs + "/" + g.date + "/" + hhmm;
+      text = "Trains after " + label;
+    }
+    return ' <a href="' + esc(url) + '" target="_blank" rel="noopener">' + esc(text) + '</a>';
+  }
+
+  function card(g, liked) {
+    var v = data.venues[g.venue], match = matchFor(g, liked);
+    var acts = g.acts.map(function (k) { return data.acts[k] || { name: k }; });
+    var head = acts[0], rest = acts.slice(1);
+    var walk = walkFromYou(v);
+    var travel = [];
+    if (walk != null) travel.push(walk + " min walk from you.");
+    if (v.station) travel.push(esc(v.station.name) + " station is " + v.station.walk_min + " min away." + trainsLink(g, v));
+    var links = g.links.map(function (l) {
+      var name = SOURCE_NAMES[l.source] || l.source, url = safeUrl(l.url);
+      return url ? '<a class="btn" href="' + esc(url) + '" target="_blank" rel="noopener">Tickets on ' + esc(name === "the venue or artist" ? "the gig page" : name) + '</a>'
+                 : '<span class="listed">Listed by ' + esc(name) + '</span>';
+    }).join("");
+    var listen = acts.filter(function (a) { return a.deezer; }).slice(0, 2).map(function (a) {
+      return '<button type="button" class="btn btn-play" data-deezer="' + esc(a.deezer) + '" data-name="' + esc(a.name) + '">' +
+        '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5v14l11-7z"/></svg><span>Listen to ' + esc(a.name) + '</span></button>';
+    }).join("");
+    return '<article class="gig' + (match ? " is-for-you" : "") + '" id="gig-' + esc(g.id) + '">' +
+      '<div class="stub" aria-hidden="true"><span class="stub-time">' + esc(g.time || "tbc") + '</span><span class="stub-price">' + esc(price(g)) + '</span></div>' +
+      '<div class="gig-main">' +
+        (match ? '<p class="match">' + esc(match.text) + '</p>' : "") +
+        '<h3 class="acts"><span class="headliner">' + esc(head.name) + '</span>' +
+          (rest.length ? ' <span class="with">with ' + esc(rest.map(function (a) { return a.name; }).join(", ")) + '</span>' : "") + '</h3>' +
+        '<p class="meta"><span class="size size-' + esc(g.size) + '">' + esc(sizeLabel(g)) + '</span>' +
+          (g.genres && g.genres.length ? '<span class="genre">' + esc(g.genres.slice(0, 2).join(", ")) + '</span>' : "") + '</p>' +
+        '<p class="where"><span class="visually-hidden">' + esc(g.time || "Time to be confirmed") + ', ' + esc(price(g)) + '. </span>' +
+          '<button type="button" class="venue-btn" data-venue="' + esc(g.venue) + '">' + esc(v.name) + '</button>' +
+          (v.city ? ', ' + esc(v.city) : "") + '</p>' +
+        (travel.length ? '<p class="travel">' + travel.join(" ") + '</p>' : "") +
+        '<div class="actions">' + listen + links +
+          '<button type="button" class="btn btn-quiet" data-cal="' + esc(g.id) + '">Add to calendar</button></div>' +
+      '</div></article>';
+  }
+
+  function render() {
+    if (!data) return;
+    stopPlaying();
+    var today = ukDate(new Date()), liked = likedKeys();
+    var gigs = baseFiltered();
+    renderMap(gigs, liked);
+    var shown = state.venue ? gigs.filter(function (g) { return g.venue === state.venue; }) : gigs;
+    var groups = {}, order = [];
+    shown.forEach(function (g) { if (!groups[g.date]) { groups[g.date] = []; order.push(g.date); } groups[g.date].push(g); });
+    var forYou = 0, html = "";
+    order.forEach(function (d) {
+      var list = groups[d].map(function (g) { var m = matchFor(g, liked); if (m) forYou++; return { g: g, m: m ? (m.strong ? 2 : 1) : 0 }; });
+      list.sort(function (a, b) { return (b.m - a.m) || ((a.g.time || "99") < (b.g.time || "99") ? -1 : 1); });
+      html += '<section class="day"><h2>' + esc(dayLabel(d, today)) + '</h2>' + list.map(function (x) { return card(x.g, liked); }).join("") + '</section>';
+    });
+    var where = { all: "Glasgow and Edinburgh", glasgow: "Glasgow", edinburgh: "Edinburgh" }[state.area];
+    var whenText = { tonight: "tonight", week: "this week", month: "in the next 30 days" }[state.when];
+    var kind = { small: "small gigs", rising: "small and rising gigs", all: "gigs" }[state.size];
+    var n = shown.length;
+    var countText = n ? n + " " + (n === 1 ? kind.replace(/gigs$/, "gig") : kind) + " " + whenText + (state.venue ? " at " + data.venues[state.venue].name : " in " + where) + "."
+                      : "No " + kind + " " + whenText + " with these filters.";
+    if (state.likes.length) countText += forYou ? " " + forYou + " sound" + (forYou === 1 ? "s" : "") + " like what you listen to." : " None sound like your artists yet.";
+    $("count").textContent = countText;
+    $("list").innerHTML = html || '<p class="empty">Try <button type="button" class="link" data-widen="1">the next 30 days</button> or <button type="button" class="link" data-widen="size">bigger acts</button>.</p>';
+  }
+
+  // ---------------------------------------------------------------- the map
+
+  function initMap() {
+    map = L.map("map", { zoomControl: true, attributionControl: true, scrollWheelZoom: false });
+    tiles = L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", {
+      maxZoom: 19,
+      attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors'
+    }).addTo(map);
+    markers = L.layerGroup().addTo(map);
+  }
+  // Zoom to the venues on show; with none, to the chosen city.
+  function fitArea() {
+    var pts = [];
+    baseFiltered().forEach(function (g) { var v = data.venues[g.venue]; pts.push([v.lat, v.lon]); });
+    if (pts.length > 1) { map.fitBounds(pts, { padding: [36, 36], maxZoom: 15 }); return; }
+    if (pts.length === 1) { map.setView(pts[0], 15); return; }
+    var areas = data.areas.filter(function (a) { return state.area === "all" || a.id === state.area; });
+    if (areas.length === 1) map.setView([areas[0].lat, areas[0].lon], 13);
+    else map.fitBounds(areas.map(function (a) { return [a.lat, a.lon]; }), { padding: [40, 40] });
+  }
+  function renderMap(gigs, liked) {
+    markers.clearLayers();
+    var byVenue = {};
+    gigs.forEach(function (g) { (byVenue[g.venue] = byVenue[g.venue] || []).push(g); });
+    Object.keys(byVenue).forEach(function (vid) {
+      var v = data.venues[vid], list = byVenue[vid];
+      var mine = list.some(function (g) { return matchFor(g, liked); });
+      var cls = "pin" + (mine ? " pin-you" : "") + (state.venue === vid ? " pin-on" : "");
+      var icon = L.divIcon({ className: "pin-wrap", html: '<span class="' + cls + '">' + list.length + '</span>', iconSize: [30, 30], iconAnchor: [15, 15] });
+      var m = L.marker([v.lat, v.lon], { icon: icon, title: v.name + ": " + list.length + " gig" + (list.length === 1 ? "" : "s"), keyboard: true });
+      var items = list.slice(0, 5).map(function (g) {
+        var a = data.acts[g.acts[0]] || {};
+        return '<li><b>' + esc(g.date === ukDate(new Date()) ? (g.time || "tonight") : dayLabel(g.date, ukDate(new Date())).replace(/ \w+$/, "")) + '</b> ' + esc(a.name || g.title) + '</li>';
+      }).join("");
+      m.bindPopup('<div class="pop"><p class="pop-name">' + esc(v.name) + '</p><ul>' + items + '</ul>' +
+        (list.length > 5 ? '<p>and ' + (list.length - 5) + ' more</p>' : "") +
+        '<button type="button" class="btn" data-venue="' + esc(vid) + '">Show ' + (list.length === 1 ? "this gig" : "these " + list.length + " gigs") + '</button></div>');
+      markers.addLayer(m);
+    });
+  }
+
+  function chooseVenue(vid) {
+    state.venue = vid;
+    var box = $("venue-filter");
+    if (vid) { $("venue-filter-name").textContent = "Showing " + data.venues[vid].name + " only"; box.hidden = false; }
+    else box.hidden = true;
+    map.closePopup();
+    render();
+    $("list").focus({ preventScroll: true });
+    $("count").scrollIntoView({ behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth", block: "start" });
+  }
+
+  function locate() {
+    var btn = $("locate");
+    if (!navigator.geolocation) { btn.querySelector("span").textContent = "Location not available"; return; }
+    btn.querySelector("span").textContent = "Finding you…";
+    navigator.geolocation.getCurrentPosition(function (p) {
+      state.pos = { lat: p.coords.latitude, lon: p.coords.longitude };
+      btn.querySelector("span").textContent = "Near me";
+      btn.classList.add("is-on");
+      $("dist-group").hidden = false;
+      if (youMarker) youMarker.remove();
+      youMarker = L.circleMarker([state.pos.lat, state.pos.lon], { radius: 7, weight: 3, color: "#fff", fillColor: "#2b4bff", fillOpacity: 1 }).addTo(map);
+      map.setView([state.pos.lat, state.pos.lon], 14);
+      render();
+    }, function () {
+      btn.querySelector("span").textContent = "Location blocked";
+    }, { enableHighAccuracy: false, timeout: 10000, maximumAge: 300000 });
+  }
+
+  // ---------------------------------------------------------------- calendar
+
+  function calendar(id) {
+    var g = data.gigs.filter(function (x) { return x.id === id; })[0];
+    if (!g) return;
+    var v = data.venues[g.venue], a = data.acts[g.acts[0]] || {};
+    var t = (g.time || "20:00").replace(":", "") + "00";
+    var d = g.date.replace(/-/g, "");
+    var endMin = Math.min(23 * 60 + 59, parseInt(t.slice(0, 2), 10) * 60 + parseInt(t.slice(2, 4), 10) + 180);
+    var end = String(Math.floor(endMin / 60)).padStart(2, "0") + String(endMin % 60).padStart(2, "0") + "00";
+    var link = (g.links.map(function (l) { return safeUrl(l.url); }).filter(Boolean)[0]) || location.href;
+    var clean = function (s) { return String(s || "").replace(/[\\;,]/g, "\\$&").replace(/\n/g, " "); };
+    var ics = ["BEGIN:VCALENDAR", "VERSION:2.0", "PRODID:-//Undercard//EN", "BEGIN:VEVENT",
+      "UID:" + g.id + "@undercard", "DTSTAMP:" + new Date().toISOString().replace(/[-:]/g, "").slice(0, 15) + "Z",
+      "DTSTART;TZID=Europe/London:" + d + "T" + t, "DTEND;TZID=Europe/London:" + d + "T" + end,
+      "SUMMARY:" + clean((a.name || g.title) + " at " + v.name),
+      "LOCATION:" + clean([v.name, v.postcode, v.city].filter(Boolean).join(", ")),
+      "DESCRIPTION:" + clean("Found on Undercard. " + link), "END:VEVENT", "END:VCALENDAR"].join("\r\n");
+    var blob = new Blob([ics], { type: "text/calendar" });
+    var aEl = document.createElement("a");
+    aEl.href = URL.createObjectURL(blob); aEl.download = (a.name || "gig").replace(/[^\w]+/g, "-") + ".ics";
+    document.body.appendChild(aEl); aEl.click(); aEl.remove();
+  }
+
+  // ---------------------------------------------------------------- the rest of the page
+
+  function renderSources() {
+    var s = data.sources || {}, rows = [];
+    var label = { ok: "working", stale: "using the last good copy", failed: "not working right now", "no key": "not connected yet", sample: "sample data" };
+    ["ticketmaster", "skiddle", "added"].forEach(function (k) {
+      var x = s[k]; if (!x) return;
+      rows.push("<li><b>" + esc(SOURCE_NAMES[k] === "the venue or artist" ? "Added by venues and artists" : SOURCE_NAMES[k]) + ":</b> " +
+        (x.state === "ok" || x.state === "stale" ? esc(x.gigs) + " gigs, " : "") + esc(label[x.state] || x.state) + "</li>");
+    });
+    var one = (data.listed_in || {})["1"] || 0, total = data.gigs.length;
+    var when = new Date(data.generated);
+    $("sources").innerHTML = "<h2>Where these gigs come from</h2><ul>" + rows.join("") + "</ul>" +
+      (total ? "<p>" + one + " of " + total + " gigs are listed in only one of these places, which is why Undercard checks them all.</p>" : "") +
+      "<p>Updated " + esc(when.toLocaleString("en-GB", { weekday: "short", hour: "2-digit", minute: "2-digit", day: "numeric", month: "short", timeZone: "Europe/London" })) + ".</p>";
+    if (data.repo) $("add-link").href = "https://github.com/" + data.repo + "/issues/new?template=add-a-gig.yml";
+  }
+
+  function renderStations() {
+    $("stations").innerHTML = (data.stations || []).map(function (s) { return '<option value="' + esc(s[0]) + '">'; }).join("");
+    if (state.home) $("home-input").value = state.home.name;
+  }
+
+  function setPressed(attr, value) {
+    document.querySelectorAll("[data-" + attr + "]").forEach(function (b) {
+      if (b.closest(".seg") || b.closest(".areas")) b.setAttribute("aria-pressed", String(b.getAttribute("data-" + attr) === value));
+    });
+  }
+
+  function wire() {
+    document.addEventListener("click", function (e) {
+      var b = e.target.closest("button, a");
+      if (!b) return;
+      if (b.hasAttribute("data-area")) { state.area = b.dataset.area; save("area", state.area); setPressed("area", state.area); state.venue = null; $("venue-filter").hidden = true; fitArea(); render(); }
+      else if (b.hasAttribute("data-when")) { state.when = b.dataset.when; setPressed("when", state.when); render(); if (!state.pos) fitArea(); }
+      else if (b.hasAttribute("data-size")) { state.size = b.dataset.size; save("size", state.size); setPressed("size", state.size); render(); if (!state.pos) fitArea(); }
+      else if (b.hasAttribute("data-price")) { state.price = b.dataset.price; setPressed("price", state.price); render(); if (!state.pos) fitArea(); }
+      else if (b.hasAttribute("data-dist")) { state.dist = b.dataset.dist; setPressed("dist", state.dist); render(); }
+      else if (b.hasAttribute("data-venue")) { chooseVenue(b.dataset.venue); }
+      else if (b.hasAttribute("data-remove")) { state.likes.splice(+b.dataset.remove, 1); save("likes", state.likes); renderLikes(); render(); }
+      else if (b.hasAttribute("data-deezer")) { preview(b); }
+      else if (b.hasAttribute("data-cal")) { calendar(b.dataset.cal); }
+      else if (b.hasAttribute("data-widen")) {
+        if (b.dataset.widen === "size") { state.size = "all"; setPressed("size", "all"); } else { state.when = "month"; setPressed("when", "month"); }
+        render();
+      }
+    });
+    $("venue-clear").addEventListener("click", function () { chooseVenue(null); });
+    $("locate").addEventListener("click", locate);
+    $("like-form").addEventListener("submit", function (e) { e.preventDefault(); addLike($("like-input").value.trim()); });
+    $("home-input").addEventListener("change", function () {
+      var val = norm(this.value);
+      var hit = (data.stations || []).filter(function (s) { return norm(s[0]) === val; })[0];
+      state.home = hit ? { name: hit[0], crs: hit[1] } : null;
+      save("home", state.home);
+      render();
+    });
+    $("player").addEventListener("pause", stopPlaying);
+    $("player").addEventListener("ended", stopPlaying);
+    $("theme").addEventListener("click", function () {
+      var next = document.documentElement.dataset.theme === "dark" ? "light" : "dark";
+      document.documentElement.dataset.theme = next;
+      try { localStorage.setItem("undercard-theme", next); } catch (e) {}
+      this.setAttribute("aria-label", next === "dark" ? "Switch to light mode" : "Switch to dark mode");
+    });
+  }
+
+  function start() {
+    wire();
+    setPressed("area", state.area); setPressed("size", state.size);
+    if (state.likes.length) $("taste").open = false;
+    renderLikes();
+    fetch("data/gigs.json", { cache: "no-cache" }).then(function (r) {
+      if (!r.ok) throw new Error(r.status);
+      return r.json();
+    }).then(function (d) {
+      data = d;
+      if (d.sample) {
+        var n = $("notice");
+        n.innerHTML = "<b>These gigs are made up.</b> Undercard is waiting to connect to the real listings, so you can try everything, but don't go looking for these acts.";
+        n.hidden = false;
+      }
+      initMap(); renderSources(); renderStations(); render(); fitArea();
+    }).catch(function () {
+      $("count").textContent = "Couldn't load the gigs. Check your connection and refresh the page.";
+    });
+  }
+
+  start();
+})();

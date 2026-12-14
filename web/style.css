@@ -1,0 +1,245 @@
+/* Undercard. One idea carries the look: every gig is a ticket stub. Everything else stays quiet. */
+
+:root {
+  --display: "Big Shoulders Display", "Arial Narrow", sans-serif;
+  --body: "Figtree", system-ui, -apple-system, "Segoe UI", sans-serif;
+  --r: 14px;
+}
+:root, [data-theme="light"] {
+  --paper: #eef0f4;
+  --card: #ffffff;
+  --ink: #14162b;
+  --muted: #555a72;
+  --line: #d4d8e2;
+  --pink: #d3155a;
+  --pink-fill: #ff3b7a;
+  --pink-soft: #ffe3ec;
+  --blue: #2440e6;
+  --blue-soft: #e4e8ff;
+  --on-pink: #ffffff;
+  color-scheme: light;
+}
+[data-theme="dark"] {
+  --paper: #12142a;
+  --card: #1b1e38;
+  --ink: #eef0f8;
+  --muted: #a9aecb;
+  --line: #2f3358;
+  --pink: #ff6b9c;
+  --pink-fill: #ff3b7a;
+  --pink-soft: #3a1830;
+  --blue: #98a8ff;
+  --blue-soft: #232a5a;
+  --on-pink: #14162b;
+  color-scheme: dark;
+}
+
+*, *::before, *::after { box-sizing: border-box; }
+[hidden] { display: none !important; }
+html { -webkit-text-size-adjust: 100%; }
+body {
+  margin: 0;
+  background: var(--paper);
+  color: var(--ink);
+  font: 16px/1.5 var(--body);
+}
+a { color: inherit; text-underline-offset: 3px; }
+button { font: inherit; color: inherit; }
+:focus-visible { outline: 3px solid var(--blue); outline-offset: 2px; border-radius: 6px; }
+.visually-hidden { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+.skip { position: absolute; left: -999px; top: 8px; background: var(--card); padding: 8px 12px; border-radius: 8px; z-index: 2000; }
+.skip:focus { left: 8px; }
+
+/* ------------------------------------------------------------ header */
+
+.top {
+  display: flex; align-items: center; gap: 12px; flex-wrap: wrap;
+  padding: 10px 16px; padding-top: max(10px, env(safe-area-inset-top));
+  background: var(--paper); position: relative; z-index: 1000;
+}
+.brand { display: flex; align-items: center; gap: 8px; text-decoration: none; margin-right: auto; }
+.brand span { font: 800 30px/1 var(--display); letter-spacing: 0.01em; }
+.brand-mark { width: 28px; height: 28px; fill: var(--pink-fill); }
+.areas { display: flex; background: var(--card); border: 1px solid var(--line); border-radius: 999px; padding: 3px; order: 3; width: 100%; }
+.areas button { flex: 1; border: 0; background: none; border-radius: 999px; padding: 7px 10px; font-weight: 600; cursor: pointer; }
+.areas button[aria-pressed="true"] { background: var(--ink); color: var(--paper); }
+.top-links { display: flex; align-items: center; gap: 6px; }
+.top-links a { font-weight: 600; text-decoration: none; padding: 8px; }
+.icon-btn { width: 40px; height: 40px; border-radius: 50%; border: 1px solid var(--line); background: var(--card); display: grid; place-items: center; cursor: pointer; }
+.icon-btn svg { width: 18px; height: 18px; fill: var(--ink); }
+@media (min-width: 640px) {
+  .areas { order: 0; width: auto; }
+  .areas button { flex: none; }
+}
+
+.notice { margin: 0; padding: 10px 16px; background: var(--pink-soft); color: var(--ink); font-size: 15px; }
+.notice b { color: var(--pink); }
+
+/* ------------------------------------------------------------ layout */
+
+.layout { display: block; }
+.map-wrap { position: relative; height: 40vh; min-height: 260px; max-height: 440px; }
+.map { position: absolute; inset: 0; background: var(--line); }
+.panel { padding: 0 16px 40px; max-width: 760px; margin: 0 auto; }
+
+@media (min-width: 980px) {
+  .layout { display: grid; grid-template-columns: minmax(460px, 600px) 1fr; grid-template-areas: "panel map"; }
+  .panel { grid-area: panel; max-width: none; padding: 0 24px 48px; }
+  .map-wrap { grid-area: map; position: sticky; top: 0; height: 100vh; max-height: none; }
+}
+
+.locate {
+  position: absolute; right: 12px; top: 12px; z-index: 500;
+  display: flex; align-items: center; gap: 6px;
+  border: 1px solid var(--line); background: var(--card); border-radius: 999px;
+  padding: 8px 14px 8px 10px; font-weight: 600; cursor: pointer; box-shadow: 0 2px 10px rgba(20, 22, 43, 0.18);
+}
+.locate svg { width: 20px; height: 20px; stroke: var(--blue); stroke-width: 2; fill: none; }
+.locate svg circle:first-child { fill: var(--blue); stroke: none; }
+.locate.is-on { border-color: var(--blue); }
+
+/* ------------------------------------------------------------ filters */
+
+.filters {
+  display: flex; gap: 8px; overflow-x: auto; padding: 14px 16px 10px; margin: 0 -16px;
+  scrollbar-width: none; position: sticky; top: 0; z-index: 900; background: var(--paper);
+}
+.filters::-webkit-scrollbar { display: none; }
+@media (min-width: 980px) { .filters { margin: 0 -24px; padding: 16px 24px 12px; flex-wrap: wrap; } }
+.seg { display: flex; flex: none; border: 1px solid var(--line); border-radius: 999px; background: var(--card); padding: 3px; }
+.seg button { border: 0; background: none; padding: 6px 12px; border-radius: 999px; font-size: 14px; font-weight: 600; white-space: nowrap; cursor: pointer; color: var(--muted); }
+.seg button[aria-pressed="true"] { background: var(--ink); color: var(--paper); }
+
+/* ------------------------------------------------------------ taste */
+
+.taste { background: var(--card); border: 1px solid var(--line); border-radius: var(--r); padding: 0 16px; margin: 6px 0 14px; }
+.taste summary { list-style: none; cursor: pointer; padding: 14px 28px 14px 0; position: relative; }
+.taste summary::-webkit-details-marker { display: none; }
+.taste summary::after { content: ""; position: absolute; right: 4px; top: 22px; width: 9px; height: 9px; border-right: 2px solid var(--muted); border-bottom: 2px solid var(--muted); transform: rotate(45deg); }
+.taste[open] summary::after { transform: rotate(-135deg); top: 26px; }
+.taste-title { display: block; font-weight: 700; }
+.taste-sub { display: block; color: var(--muted); font-size: 14px; }
+.like-form { display: flex; gap: 8px; }
+.like-form input, .home input {
+  flex: 1; min-width: 0; font: inherit; padding: 10px 12px; border-radius: 10px;
+  border: 1px solid var(--line); background: var(--paper); color: var(--ink);
+}
+.like-form button { border: 0; border-radius: 10px; padding: 10px 18px; background: var(--pink-fill); color: #fff; font-weight: 700; cursor: pointer; }
+.like-status { min-height: 1.5em; margin: 6px 0; font-size: 14px; color: var(--muted); }
+.likes { list-style: none; margin: 0 0 12px; padding: 0; display: flex; flex-wrap: wrap; gap: 6px; }
+.likes li { display: flex; align-items: center; gap: 2px; background: var(--pink-soft); border-radius: 999px; padding: 3px 4px 3px 12px; font-size: 14px; font-weight: 600; }
+.likes button { border: 0; background: none; width: 26px; height: 26px; border-radius: 50%; cursor: pointer; font-size: 18px; line-height: 1; }
+.home { padding: 4px 0 16px; display: grid; gap: 6px; }
+.home label { font-size: 14px; font-weight: 600; }
+
+.venue-filter { display: flex; align-items: center; justify-content: space-between; gap: 8px; background: var(--blue-soft); border-radius: 10px; padding: 8px 8px 8px 14px; margin-bottom: 8px; font-weight: 600; }
+.venue-filter button { border: 0; background: var(--card); border-radius: 999px; padding: 6px 12px; cursor: pointer; font-weight: 600; }
+
+.count { color: var(--muted); margin: 4px 0 0; scroll-margin-top: 70px; }
+.list:focus { outline: none; }
+.empty { color: var(--muted); }
+.link { border: 0; background: none; padding: 0; color: var(--blue); text-decoration: underline; cursor: pointer; font-weight: 600; }
+
+/* ------------------------------------------------------------ days and gigs */
+
+.day h2 { font: 800 34px/1.05 var(--display); margin: 26px 0 12px; letter-spacing: 0.01em; }
+
+.gig {
+  --notch: 9px;
+  position: relative; display: grid; grid-template-columns: 78px 1fr;
+  background: var(--card); border-radius: var(--r); margin-bottom: 12px;
+  box-shadow: 0 1px 0 var(--line);
+}
+/* The perforation between stub and ticket: a dashed line with a notch bitten out at each end. */
+.gig::before, .gig::after {
+  content: ""; position: absolute; left: calc(78px - var(--notch)); width: calc(var(--notch) * 2); height: calc(var(--notch) * 2);
+  border-radius: 50%; background: var(--paper);
+}
+.gig::before { top: calc(var(--notch) * -1); }
+.gig::after { bottom: calc(var(--notch) * -1); }
+.stub {
+  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px;
+  border-right: 2px dashed var(--line); padding: 14px 6px; text-align: center;
+  border-radius: var(--r) 0 0 var(--r);
+}
+.stub-time { font: 800 26px/1 var(--display); }
+.stub-price { font-size: 13px; font-weight: 700; color: var(--muted); }
+.gig.is-for-you .stub { background: var(--pink-fill); color: #fff; border-right-color: rgba(255, 255, 255, 0.7); }
+.gig.is-for-you .stub-price { color: #fff; }
+
+.gig-main { padding: 14px 16px 14px 18px; min-width: 0; }
+.match { margin: 0 0 2px; color: var(--pink); font-weight: 700; font-size: 14px; }
+.acts { margin: 0; font-weight: 400; line-height: 1.15; }
+.headliner { font: 800 27px/1.05 var(--display); letter-spacing: 0.01em; }
+.with { display: block; color: var(--muted); font-size: 15px; margin-top: 3px; }
+.meta { margin: 6px 0 0; display: flex; flex-wrap: wrap; gap: 4px 12px; font-size: 14px; }
+.size { font-weight: 700; }
+.size-small, .size-unknown { color: var(--blue); }
+.size-rising, .size-big { color: var(--muted); }
+.genre { color: var(--muted); }
+.where { margin: 6px 0 0; }
+.venue-btn { border: 0; background: none; padding: 0; font-weight: 700; text-decoration: underline; text-decoration-color: var(--line); text-underline-offset: 3px; cursor: pointer; }
+.travel { margin: 4px 0 0; font-size: 14px; color: var(--muted); }
+.travel a { color: var(--blue); font-weight: 600; }
+.actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
+.btn {
+  display: inline-flex; align-items: center; gap: 6px; border: 1px solid var(--line); background: var(--card);
+  border-radius: 999px; padding: 7px 13px; font-size: 14px; font-weight: 600; text-decoration: none; cursor: pointer;
+}
+.btn-play { border-color: var(--pink); color: var(--pink); }
+.btn-play svg { width: 14px; height: 14px; fill: currentColor; }
+.btn-play.is-playing { background: var(--pink-fill); color: #fff; border-color: var(--pink-fill); }
+.btn-play.is-loading { opacity: 0.7; }
+.btn-play:disabled { opacity: 0.6; cursor: default; }
+.btn-quiet { color: var(--muted); }
+.listed { font-size: 14px; color: var(--muted); align-self: center; }
+
+/* ------------------------------------------------------------ map pins and popups */
+
+.pin-wrap { background: none; border: 0; }
+.pin {
+  display: grid; place-items: center; width: 30px; height: 30px; border-radius: 50%;
+  background: var(--ink); color: var(--paper); font: 700 13px/1 var(--body);
+  border: 2px solid var(--card); box-shadow: 0 1px 4px rgba(0, 0, 0, 0.3);
+}
+.pin-you { background: var(--pink-fill); color: #fff; }
+.pin-on { outline: 3px solid var(--blue); outline-offset: 1px; }
+.leaflet-popup-content-wrapper { border-radius: 12px; background: var(--card); color: var(--ink); }
+.leaflet-popup-tip { background: var(--card); }
+.leaflet-container { font: 14px/1.4 var(--body); background: var(--line); }
+/* OpenStreetMap's colourful tiles, toned down so the pins carry the colour. */
+.leaflet-tile-pane { filter: grayscale(0.85) contrast(0.92) brightness(1.04); }
+[data-theme="dark"] .leaflet-tile-pane { filter: grayscale(0.9) invert(1) hue-rotate(200deg) brightness(0.78) contrast(0.95); }
+.leaflet-container a { color: var(--blue); }
+.pop-name { font: 800 22px/1.1 var(--display); margin: 0 0 6px !important; }
+.pop ul { margin: 0 0 10px; padding: 0; list-style: none; }
+.pop li { margin: 2px 0; }
+.pop p { margin: 4px 0; }
+.leaflet-bar a { background: var(--card); color: var(--ink); border-color: var(--line); }
+.leaflet-container .leaflet-control-attribution { background: var(--card); color: var(--muted); }
+/* Tiles can leave hairline gaps; matching the background to the toned-down land hides them. */
+.map, .leaflet-container { background: #f2f2f0; }
+[data-theme="dark"] .map, [data-theme="dark"] .leaflet-container { background: #202227; }
+
+/* ------------------------------------------------------------ footer */
+
+.foot { margin-top: 36px; border-top: 1px solid var(--line); padding-top: 8px; font-size: 15px; }
+.foot h2 { font: 800 24px/1.1 var(--display); margin: 16px 0 8px; }
+.sources ul { margin: 0 0 8px; padding-left: 18px; }
+.sources p, .add, .small-print { color: var(--muted); }
+.add a { color: var(--pink); font-weight: 700; }
+.small-print { font-size: 13px; }
+
+@media (prefers-reduced-motion: reduce) {
+  * { scroll-behavior: auto !important; transition: none !important; animation: none !important; }
+}
+
+/* ------------------------------------------------------------ about page */
+
+.prose { max-width: 680px; padding-top: 8px; }
+.prose h1 { font: 800 44px/1.02 var(--display); margin: 16px 0 16px; letter-spacing: 0.005em; }
+.prose h2 { font: 800 28px/1.1 var(--display); margin: 32px 0 8px; }
+.prose p, .prose li { font-size: 17px; line-height: 1.6; }
+.prose ul { padding-left: 20px; }
+.prose li { margin: 8px 0; }
+.prose a { color: var(--pink); font-weight: 600; }

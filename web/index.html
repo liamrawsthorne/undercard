@@ -1,0 +1,119 @@
+<!DOCTYPE html>
+<html lang="en-GB">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <script>
+    (function () {
+      var t; try { t = localStorage.getItem("undercard-theme"); } catch (e) {}
+      if (t !== "light" && t !== "dark") t = window.matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light";
+      document.documentElement.dataset.theme = t;
+    })();
+  </script>
+  <meta name="theme-color" content="#12142a">
+  <title>Undercard: small gigs near you tonight</title>
+  <meta name="description" content="Small gigs in Glasgow and Edinburgh on a map, matched to the music you like, with how to get there and home.">
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%2312142a'/%3E%3Cpath d='M7 10h18v4a2 2 0 0 0 0 4v4H7v-4a2 2 0 0 0 0-4z' fill='%23ff3b7a'/%3E%3C/svg%3E">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Big+Shoulders+Display:wght@700;800&family=Figtree:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css">
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <a class="skip" href="#list">Skip to the gigs</a>
+
+  <header class="top">
+    <a class="brand" href="./" aria-label="Undercard home">
+      <svg class="brand-mark" viewBox="0 0 32 32" aria-hidden="true"><path d="M5 9h22v5a2.5 2.5 0 0 0 0 5v5H5v-5a2.5 2.5 0 0 0 0-5z"/></svg>
+      <span>Undercard</span>
+    </a>
+    <div class="areas" role="group" aria-label="City">
+      <button type="button" data-area="all" aria-pressed="true">Both</button>
+      <button type="button" data-area="glasgow" aria-pressed="false">Glasgow</button>
+      <button type="button" data-area="edinburgh" aria-pressed="false">Edinburgh</button>
+    </div>
+    <div class="top-links">
+      <a href="about.html">About</a>
+      <button type="button" class="icon-btn" id="theme" aria-label="Switch to dark mode" title="Light or dark">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3a9 9 0 1 0 9 9 7 7 0 0 1-9-9z"/></svg>
+      </button>
+    </div>
+  </header>
+
+  <p class="notice" id="notice" hidden></p>
+
+  <main class="layout">
+    <section class="map-wrap" aria-label="Map of tonight's venues">
+      <div id="map" class="map"></div>
+      <button type="button" class="locate" id="locate">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="3.5"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3"/><circle cx="12" cy="12" r="7.5" fill="none"/></svg>
+        <span>Near me</span>
+      </button>
+    </section>
+
+    <section class="panel">
+      <div class="filters" role="toolbar" aria-label="Filters">
+        <div class="seg" role="group" aria-label="When">
+          <button type="button" data-when="tonight" aria-pressed="true">Tonight</button>
+          <button type="button" data-when="week" aria-pressed="false">This week</button>
+          <button type="button" data-when="month" aria-pressed="false">Next 30 days</button>
+        </div>
+        <div class="seg" role="group" aria-label="Size of act">
+          <button type="button" data-size="small" aria-pressed="true" title="Acts with under 20,000 fans, and acts too new to size">Small</button>
+          <button type="button" data-size="rising" aria-pressed="false" title="Adds acts with up to 100,000 fans">+ Rising</button>
+          <button type="button" data-size="all" aria-pressed="false">Everything</button>
+        </div>
+        <div class="seg" role="group" aria-label="Price">
+          <button type="button" data-price="any" aria-pressed="true">Any price</button>
+          <button type="button" data-price="15" aria-pressed="false">Under £15</button>
+          <button type="button" data-price="free" aria-pressed="false">Free</button>
+        </div>
+        <div class="seg" role="group" aria-label="Distance" id="dist-group" hidden>
+          <button type="button" data-dist="any" aria-pressed="true">Any distance</button>
+          <button type="button" data-dist="20" aria-pressed="false">20 min walk</button>
+        </div>
+      </div>
+
+      <details class="taste" id="taste">
+        <summary>
+          <span class="taste-title">What do you listen to?</span>
+          <span class="taste-sub" id="taste-sub">Add a few artists and we'll pick out small acts that sound like them.</span>
+        </summary>
+        <form id="like-form" class="like-form" autocomplete="off">
+          <label for="like-input" class="visually-hidden">Artist you like</label>
+          <input id="like-input" name="artist" type="text" placeholder="An artist you like, e.g. Wet Leg" maxlength="60">
+          <button type="submit">Add</button>
+        </form>
+        <p class="like-status" id="like-status" role="status"></p>
+        <ul class="likes" id="likes"></ul>
+        <div class="home">
+          <label for="home-input">Your home station, for trains after the gig</label>
+          <input id="home-input" list="stations" placeholder="e.g. Stirling" autocomplete="off">
+          <datalist id="stations"></datalist>
+        </div>
+      </details>
+
+      <div class="venue-filter" id="venue-filter" hidden>
+        <span id="venue-filter-name"></span>
+        <button type="button" id="venue-clear">Show all venues</button>
+      </div>
+
+      <p class="count" id="count" role="status" aria-live="polite">Loading gigs…</p>
+      <div id="list" class="list" tabindex="-1"></div>
+
+      <footer class="foot">
+        <section class="sources" id="sources" aria-label="Where the gigs come from"></section>
+        <p class="add">
+          Playing a gig, or putting one on? <a id="add-link" href="about.html#add">Add it to Undercard</a>. It's free and takes a minute.
+        </p>
+        <p class="small-print">Sizes come from fan counts on Deezer. Gig details come from the listings shown on each gig; check with the venue before you travel.</p>
+      </footer>
+    </section>
+  </main>
+
+  <audio id="player" preload="none"></audio>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>
