@@ -59,5 +59,27 @@
       "url": "https://themashhouse.co.uk/",
       "latest_start": "21:30"
     }
+  ],
+  "big_venues": [
+    "armadillo",
+    "assembly rooms",
+    "barrowland",
+    "cathedral",
+    "city halls",
+    "corn exchange",
+    "festival theatre",
+    "hampden",
+    "hydro",
+    "ibrox",
+    "kings theatre",
+    "murrayfield",
+    "o2 academy",
+    "old fruitmarket",
+    "playhouse",
+    "queens hall",
+    "royal concert hall",
+    "royal highland centre",
+    "sec centre",
+    "usher hall"
   ]
 }

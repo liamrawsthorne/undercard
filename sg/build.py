@@ -83,6 +83,15 @@ def fetch_added(config, venues, env=os.environ, log=print):
 
 # ---------------------------------------------------------------- merging
 
+def _same_gig(m, acts, title):
+    """"Amadeus" and "Amadeus Headline live at Nice N Sleazys" on one night at one venue."""
+    if {norm(a) for a in m["acts"]} & {norm(a) for a in acts}:
+        return True
+    first_a, first_b = norm(m["acts"][0]), norm(acts[0])
+    title_a, title_b = norm(m["title"]) + " ", norm(title) + " "
+    return (len(first_b) >= 4 and title_a.startswith(first_b + " ")) or (len(first_a) >= 4 and title_b.startswith(first_a + " "))
+
+
 def merge(raw, venues, today):
     """One gig per act, venue and day, however many places list it."""
     merged = {}
@@ -92,6 +101,8 @@ def merge(raw, venues, today):
         vid = venues.add(g["venue"], g["area"])
         acts = [a for a in g.get("performers") or [] if norm(a)] or [g["title"]]
         key = (vid, g["date"], norm(acts[0]))
+        if key not in merged:  # the same gig under a different name, on the same night at the same venue
+            key = next((k for k, m in merged.items() if k[:2] == key[:2] and _same_gig(m, acts, g["title"])), key)
         link = {"source": g["source"], "url": g.get("url")}
         if key not in merged:
             merged[key] = {
@@ -105,8 +116,9 @@ def merge(raw, venues, today):
         m = merged[key]
         if g["source"] not in {l["source"] for l in m["links"]}:
             m["links"].append(link)
-        if len(acts) > len(m["acts"]):
-            m["acts"] = list(acts)
+        # The venue's own line-up wins; otherwise the fuller one.
+        if g["source"] == "venue" or (m["links"][0]["source"] != "venue" and len(acts) > len(m["acts"])):
+            m["acts"], m["title"] = list(acts), g["title"]
         for field in ("time", "doors", "status"):
             if not m.get(field) and g.get(field):
                 m[field] = g[field]
@@ -141,7 +153,7 @@ def run(config, state, out, web, env=os.environ, now=None, log=print):
         save_json(state / "venue_sites.json", site_state)
         last_day = (now.astimezone(LONDON).date() + timedelta(days=config["days_ahead"])).isoformat()
         got = [g for g in got if g["date"] <= last_day]
-        raw += got
+        raw = got + raw  # first, so the venue's own name for itself wins
         status["venue"] = {"state": "ok" if got or not problems else "failed", "gigs": len(got),
                            "sites": len(config["venue_sites"]), "problems": problems}
     venues = places.Venues()
@@ -199,6 +211,8 @@ def assemble(config, gigs, venue_items, cache, stations, status, now, sample=Fal
             fans.append(None if info.get("ambiguous") and cheap else info.get("fans"))
         gig["acts"] = [norm(a) for a in gig["acts"]]
         gig["size"] = artists_mod.size_of(fans, gig.get("price_min"), config["sizes"])
+        if any(b in norm(venue_items[gig["venue"]]["name"]) for b in config.get("big_venues", [])):
+            gig["size"] = "big"  # arenas, theatres and big halls are never small gigs
         used_venues[gig["venue"]] = venue_items[gig["venue"]]
     for vid, v in used_venues.items():
         v["station"] = places.nearest_station(v["lat"], v["lon"], stations)

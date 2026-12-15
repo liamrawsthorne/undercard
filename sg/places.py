@@ -1,5 +1,7 @@
 """Venues and stations: one entry per real venue, and the nearest station to each."""
 
+import re
+
 from .common import FetchError, get_json, km_between, norm, slug, walk_minutes
 
 OVERPASS = "https://overpass-api.de/api/interpreter"
@@ -69,9 +71,24 @@ def _tokens(name):
     return {t for t in norm(name).split() if t not in drop} or set(norm(name).split())
 
 
+def _street(address):
+    """"151 West George Street, Glasgow" -> "151 west george street"."""
+    first = norm((address or "").split(",")[0])
+    return first if re.match(r"\d+\w? \w+", first) else None
+
+
 def same_venue(a, b):
-    """Two listings of one venue: close together and sharing most of the name."""
-    if km_between(a["lat"], a["lon"], b["lat"], b["lon"]) > 0.35:
+    """Two listings of one venue: close together and sharing most of the name or the street address.
+    Listing sites place the same venue up to a few hundred metres apart."""
+    km = km_between(a["lat"], a["lon"], b["lat"], b["lon"])
+    if km > 1.0:
+        return False
+    squash_a, squash_b = norm(a["name"]).replace(" ", ""), norm(b["name"]).replace(" ", "")
+    if squash_a and squash_b and (squash_a == squash_b or (km <= 0.35 and (squash_a in squash_b or squash_b in squash_a))):
+        return True
+    if _street(a.get("address")) and _street(a.get("address")) == _street(b.get("address")):
+        return True
+    if km > 0.35:
         return False
     ta, tb = _tokens(a["name"]), _tokens(b["name"])
     if not ta or not tb:

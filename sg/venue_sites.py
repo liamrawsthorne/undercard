@@ -15,7 +15,7 @@ import urllib.robotparser
 from datetime import datetime, timedelta, timezone
 
 from .common import USER_AGENT, FetchError, get_json, money, norm
-from .sources import performers_from_title
+from .sources import not_a_gig, performers_from_title, real_acts
 
 try:
     from zoneinfo import ZoneInfo
@@ -24,19 +24,6 @@ except Exception:
     LONDON = timezone.utc
 
 PAUSE = 1.0  # seconds between requests to the same site
-
-# Nights that aren't gigs: karaoke, quizzes, club nights and the like.
-NOT_A_GIG = re.compile(
-    r"karaoke|\w+oke\b|\bquiz|open mic|open decks|\bsocial\b|bingo|comedy|workshop|\bmarket\b|tribute|"
-    r"block party|christmas day|hogmanay|\bnye\b|spin class|pottery|messy mondays|club night|\bdj\b|"
-    r"\bdrag\b|ceilidh class|life drawing|film screening|brunch|scratchcard|burlesque|cabaret",
-    re.I,
-)
-# Titles that name an occasion rather than the acts. Kept only when the venue lists the acts.
-VAGUE = re.compile(r"\bparty\b|fundraiser", re.I)
-# Placeholder "acts".
-NOT_AN_ACT = re.compile(r"^(?:\+\s*)?(?:support|supports|support acts?|special guests?|guests?|tba|tbc|more tba|and more|\+ more)$", re.I)
-
 
 def get_text(url, timeout=30):
     req = urllib.request.Request(url, headers={"User-Agent": USER_AGENT, "Accept": "text/html"})
@@ -157,7 +144,7 @@ def event_gig(event, site, venue):
         return None
     if site.get("include") and not re.search(site["include"], title, re.I):
         return None
-    if NOT_A_GIG.search(title) or (site.get("exclude") and re.search(site["exclude"], title, re.I)):
+    if site.get("exclude") and re.search(site["exclude"], title, re.I):
         return None
     if site.get("latest_start") and time_ and time_ > site["latest_start"]:
         return None
@@ -174,9 +161,10 @@ def event_gig(event, site, venue):
                 names.append(_clean(n))
     elif isinstance(performers, dict) and performers.get("name"):
         names.append(_clean(performers["name"]))
-    if not names and VAGUE.search(title):
+    names = real_acts(names)
+    if not_a_gig(title, _clean(event.get("description")), named_acts=bool(names)):
         return None
-    names = [_tidy_name(n) for n in (names or performers_from_title(title)) if not NOT_AN_ACT.match(n.strip())]
+    names = [_tidy_name(n) for n in (names or performers_from_title(title))]
     if not names:
         return None
     offers = event.get("offers")
@@ -221,6 +209,9 @@ def fetch_site(site, state, today, log=print):
         raise FetchError("robots.txt asks us not to")
     html = get_text(site["url"])
     events = events_in(html)
+    if not events and not itemlist_urls(html):
+        title = re.search(r"<title[^>]*>(.*?)</title>", html, re.S | re.I)
+        raise FetchError(f"no listings on the page ({len(html)} bytes, title {_clean(title.group(1))[:60] if title else 'none'!r})")
     if site.get("follow_list"):
         pages = state.setdefault("pages", {})
         fresh = (datetime.now(timezone.utc) - timedelta(days=3)).isoformat()
@@ -251,12 +242,20 @@ def fetch_site(site, state, today, log=print):
 def fetch_all(config, state, today, log=print):
     """Every configured venue site; one failing doesn't stop the others."""
     gigs, problems = [], []
+    last_good = state.setdefault("last_good", {})
     for site in config.get("venue_sites") or []:
         try:
-            gigs += fetch_site(site, state, today, log=log)
+            got = fetch_site(site, state, today, log=log)
+            last_good[site["id"]] = {"checked": datetime.now(timezone.utc).isoformat(), "gigs": got}
+            gigs += got
         except FetchError as exc:
             problems.append(f"{site['name']}: {exc}")
-            log(f"  {site['name']} failed ({exc})")
+            keep = last_good.get(site["id"])
+            if keep and keep["checked"] >= (datetime.now(timezone.utc) - timedelta(days=2)).isoformat():
+                gigs += [g for g in keep["gigs"] if g["date"] >= today]
+                log(f"  {site['name']} failed ({exc}); using the last good copy")
+            else:
+                log(f"  {site['name']} failed ({exc})")
         time.sleep(PAUSE)
     # Forget cached event pages for gigs that have passed.
     pages = state.get("pages", {})

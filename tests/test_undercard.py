@@ -253,5 +253,39 @@ class VenueSiteTests(unittest.TestCase):
         self.assertIsNone(venue_sites.event_gig(event, SITE, VENUE))
 
 
+class ListingQualityTests(unittest.TestCase):
+    def test_not_a_gig(self):
+        for t in ("Vivaldi Four Seasons at Christmas by Candlelight", "Happy Bus Coach: Rush at OVO Hydro",
+                  "Dignity - The Deacon Blue Experience", "Open Mic by Michelle Elli", "Festive Drag Bingo"):
+            self.assertTrue(sources.not_a_gig(t, named_acts=True), t)
+        self.assertTrue(sources.not_a_gig("Fleetwood Max", "The UK's finest Fleetwood Mac tribute band"))
+        self.assertTrue(sources.not_a_gig("SMC Xmas Party"))
+        for t in ("Spite House + Prize Horse", "UK Subs", "The Menzingers"):
+            self.assertFalse(sources.not_a_gig(t, named_acts=True), t)
+
+    def test_titles_lose_venue_and_headline_words(self):
+        self.assertEqual(sources.performers_from_title("Amadeus Headline live at Nice N Sleazys"), ["Amadeus"])
+        self.assertEqual(sources.performers_from_title("HAINT with special guests!"), ["HAINT"])
+        self.assertEqual(sources.performers_from_title("Bruiser / Josh Starritt / more TBC"), ["Bruiser", "Josh Starritt"])
+
+    def test_one_venue_under_different_names(self):
+        a = {"name": "Bluedog", "lat": 55.86235, "lon": -4.25748, "address": "151 West George Street"}
+        b = {"name": "Blue Dog", "lat": 55.86073, "lon": -4.25079, "address": "151 WEst George Street"}
+        c = {"name": "The Blue Dog", "lat": 55.86223, "lon": -4.25724}
+        self.assertTrue(places.same_venue(a, b))
+        self.assertTrue(places.same_venue(a, c))
+        self.assertFalse(places.same_venue(a, {"name": "Bluedog", "lat": 55.95, "lon": -3.19}))
+
+    def test_one_gig_under_different_names(self):
+        venue = {"name": "Nice N Sleazy", "lat": 55.86595, "lon": -4.26929}
+        base = {"date": "2099-12-19", "time": "19:30", "area": "glasgow", "venue": venue, "price_min": None, "price_max": None}
+        raw = [dict(base, source="venue", title="Amadeus", performers=["Amadeus"], url="https://v/1"),
+               dict(base, source="skiddle", title="Amadeus Headline live at Nice N Sleazys", performers=[], url="https://s/1")]
+        gigs = build.merge(raw, places.Venues(), "2099-01-01")
+        self.assertEqual(len(gigs), 1)
+        self.assertEqual(gigs[0]["acts"], ["Amadeus"])
+        self.assertEqual({l["source"] for l in gigs[0]["links"]}, {"venue", "skiddle"})
+
+
 if __name__ == "__main__":
     unittest.main()

@@ -13,6 +13,36 @@ JUNK_TITLE = re.compile(
     re.I,
 )
 
+# Nights that aren't gigs by original acts: karaoke, quizzes, club nights, tribute acts and the like.
+NOT_A_GIG = re.compile(
+    r"karaoke|\w+oke\b|\bquiz|open mic|open decks|\bsocial\b|bingo|comedy|workshop|\bmarket\b|"
+    r"tribute|impersonat|by candlelight|the music of|the songs of|\ba night of\b|\bplays? the\b|"
+    r"block party|christmas day|\bnye\b|hogmanay|ceilidh|spin class|pottery|messy mondays|club night|\bdj\b|"
+    r"\bdrag\b|life drawing|film screening|brunch|scratchcard|burlesque|cabaret|rodeo|line danc|"
+    r"\bcoach\b|bus trip|soir[eé]e|\bsessions\b|\bexperience\b|(?:afternoon|evening) of\b|magic of\b|"
+    r"\b[1-9]0'?s\b|\b(?:uk|gb)\b\s*(?:@|-|\||$)|\bnight featuring\b|\bbon jovi night\b",
+    re.I,
+)
+# Titles that name an occasion rather than the acts. Kept only when the listing names the acts.
+VAGUE = re.compile(r"\bparty\b|fundraiser|showcase|presents\b", re.I)
+# Placeholder "acts".
+NOT_AN_ACT = re.compile(r"^(?:\+\s*)?(?:support|supports|support acts?|special guests?|guests?|tba|tbc|"
+                        r"more tba|more tbc|and more|\+ more|more)$", re.I)
+
+
+def not_a_gig(title, description="", named_acts=False):
+    """True for listings Undercard leaves out. The description only counts for tribute acts."""
+    if NOT_A_GIG.search(title or ""):
+        return True
+    if not named_acts and VAGUE.search(title or ""):
+        return True
+    return bool(re.search(r"tribute (?:act|band|show|to)|impersonat", description or "", re.I))
+
+
+def real_acts(names):
+    return [n for n in names if n and not NOT_AN_ACT.match(n.strip())]
+
+
 # How the name of a gig usually lists more than one act.
 SPLITTERS = re.compile(
     r"\s+(?:\+|/|w/|with special guests?|with guests?|special guests?|supported by|support from|"
@@ -32,6 +62,8 @@ def performers_from_title(title):
     if not title:
         return []
     text = NOISE.sub(" ", title)
+    text = re.sub(r"\s+(?:@|live at|live @|at the|headlin\w*)\s.*$|\s+headlin\w*\s*$", "", text, flags=re.I)
+    text = re.sub(r"\s+(?:with\s+)?(?:special\s+)?guests?!?\s*$", "", text, flags=re.I)
     text = re.sub(r"\b(?:sold out|live in (?:glasgow|edinburgh)|live)\s*$", "", text, flags=re.I)
     text = TOUR.sub("", text).strip(" -:|")
     parts = [p.strip(" ,-:") for p in SPLITTERS.split(text)]
@@ -39,7 +71,7 @@ def performers_from_title(title):
     for part in parts:
         for piece in re.split(r",\s+(?=[A-Z0-9])", part):
             piece = piece.strip()
-            if piece and len(piece) <= 60 and norm(piece) not in {norm(p) for p in out}:
+            if piece and len(piece) <= 60 and not NOT_AN_ACT.match(piece) and norm(piece) not in {norm(p) for p in out}:
                 out.append(piece)
     return out[:6]
 
@@ -83,7 +115,7 @@ def ticketmaster(key, area, start, end, log=print):
 
 def tm_event(event, area_id):
     title = event.get("name") or ""
-    if JUNK_TITLE.search(title):
+    if JUNK_TITLE.search(title) or not_a_gig(title, named_acts=True):
         return None
     dates = event.get("dates") or {}
     start = dates.get("start") or {}
@@ -187,7 +219,9 @@ def sk_event(event, area_id):
         return None
     time_ = when[11:16] if len(when) >= 16 and when[11:16] != "00:00" else None
     opening = event.get("openingtimes") or {}
-    artists = [a.get("name") for a in event.get("artists") or [] if isinstance(a, dict) and a.get("name")]
+    artists = real_acts([a.get("name") for a in event.get("artists") or [] if isinstance(a, dict) and a.get("name")])
+    if not_a_gig(title, event.get("description") or "", named_acts=bool(artists)):
+        return None
     genres = [g.get("name") for g in event.get("genres") or [] if isinstance(g, dict) and g.get("name")]
     low = money(event.get("MinPrice"))
     if low is None:
