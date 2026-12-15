@@ -310,35 +310,52 @@
     return { text: out.join(" "), links: links };
   }
 
+  var SIZE_WORD = { small: "Small", rising: "Rising", big: "Big", unknown: "New" };
+  var openGigs = {};
+
   function card(g, liked) {
-    var v = data.venues[g.venue], match = matchFor(g, liked);
+    var v = data.venues[g.venue], match = matchFor(g, liked), open = !!openGigs[g.id];
     var acts = g.acts.map(function (k) { return data.acts[k] || { name: k }; });
     var head = acts[0], rest = acts.slice(1);
     var t = trip(g, v);
     var links = g.links.map(function (l) {
       var name = SOURCE_NAMES[l.source] || l.source, url = safeUrl(l.url);
       var label = l.source === "venue" ? "Tickets from " + v.name : "Tickets on " + (l.source === "added" ? "the gig page" : name);
-      return url ? '<a class="btn" href="' + esc(url) + '" target="_blank" rel="noopener">' + esc(label) + '</a>'
+      return url ? '<a class="btn btn-main" href="' + esc(url) + '" target="_blank" rel="noopener">' + esc(label) + '</a>'
                  : '<span class="listed">Listed by ' + esc(l.source === "venue" ? v.name : name) + '</span>';
     }).join("");
-    var listen = acts.filter(function (a) { return a.deezer; }).slice(0, 2).map(function (a) {
+    var playable = acts.filter(function (a) { return a.deezer; });
+    var play = head.deezer
+      ? '<button type="button" class="play" data-deezer="' + esc(head.deezer) + '" data-name="' + esc(head.name) + '">' +
+        '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5v14l11-7z"/></svg><span class="visually-hidden">Listen to ' + esc(head.name) + '</span></button>'
+      : "";
+    var listenMore = playable.filter(function (a) { return a !== head; }).slice(0, 2).map(function (a) {
       return '<button type="button" class="btn btn-play" data-deezer="' + esc(a.deezer) + '" data-name="' + esc(a.name) + '">' +
         '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5v14l11-7z"/></svg><span>Listen to ' + esc(a.name) + '</span></button>';
     }).join("");
+    var cost = g.price_min == null ? "" : price(g);
+    var about = (g.size === "unknown" ? "Not on Deezer yet, so too new to size" : sizeLabel(g) + (/fans/.test(sizeLabel(g)) ? " on Deezer" : "")) +
+      (g.genres && g.genres.length ? ". " + g.genres.slice(0, 2).join(", ") : "") + ".";
+    var more = "more-" + g.id;
     return '<article class="gig' + (match ? " is-for-you" : "") + '" id="gig-' + esc(g.id) + '">' +
-      '<div class="stub" aria-hidden="true"><span class="stub-time">' + esc(g.time || "tbc") + '</span><span class="stub-price">' + esc(price(g)) + '</span></div>' +
-      '<div class="gig-main">' +
-        (match ? '<p class="match">' + esc(match.text) + '</p>' : "") +
-        '<h3 class="acts"><span class="headliner">' + esc(head.name) + '</span>' +
-          (rest.length ? ' <span class="with">with ' + esc(rest.map(function (a) { return a.name; }).join(", ")) + '</span>' : "") + '</h3>' +
-        '<p class="meta"><span class="size size-' + esc(g.size) + '">' + esc(sizeLabel(g)) + '</span>' +
-          (g.genres && g.genres.length ? '<span class="genre">' + esc(g.genres.slice(0, 2).join(", ")) + '</span>' : "") + '</p>' +
-        '<p class="where"><span class="visually-hidden">' + esc(g.time || "Time to be confirmed") + ', ' + esc(price(g)) + '. </span>' +
-          '<button type="button" class="venue-btn" data-venue="' + esc(g.venue) + '">' + esc(v.name) + '</button>' +
-          (v.city ? ', ' + esc(v.city) : "") + '</p>' +
+      '<h3 class="gig-head"><button type="button" class="gig-toggle" data-open="' + esc(g.id) + '" aria-expanded="' + open + '" aria-controls="' + esc(more) + '">' +
+        '<span class="gig-when"><span class="gig-time">' + esc(g.time || "tbc") + '</span>' +
+          '<span class="gig-size size-' + esc(g.size) + '">' + esc(SIZE_WORD[g.size] || "") + '</span></span>' +
+        '<span class="gig-body">' +
+          (match ? '<span class="match">' + esc(match.text) + '</span>' : "") +
+          '<span class="headliner">' + esc(head.name) + '</span>' +
+          (rest.length ? '<span class="with">with ' + esc(rest.map(function (a) { return a.name; }).join(", ")) + '</span>' : "") +
+          '<span class="where"><span class="venue-name">' + esc(v.name) + '</span>' + (cost ? '<span class="cost">' + esc(cost) + '</span>' : "") + '</span>' +
+        '</span>' +
+      '</button></h3>' +
+      play +
+      '<div class="more" id="' + esc(more) + '"' + (open ? "" : " hidden") + '>' +
+        '<p class="about-gig">' + esc(about) + '</p>' +
         (t.text || t.links.length ? '<p class="travel">' + t.text + (t.links.length ? ' <span class="trip-links">' + t.links.join("") + '</span>' : "") + '</p>' : "") +
-        '<div class="actions">' + listen + links +
-          '<button type="button" class="btn btn-quiet" data-cal="' + esc(g.id) + '">Add to calendar</button></div>' +
+        '<div class="actions">' + links + listenMore +
+          '<button type="button" class="btn btn-quiet" data-cal="' + esc(g.id) + '">Add to calendar</button>' +
+          (state.venue === g.venue ? "" : '<button type="button" class="btn btn-quiet" data-venue="' + esc(g.venue) + '">More at this venue</button>') +
+        '</div>' +
       '</div></article>';
   }
 
@@ -554,6 +571,11 @@
       else if (b.hasAttribute("data-remove")) { state.likes.splice(+b.dataset.remove, 1); save("likes", state.likes); renderLikes(); render(); }
       else if (b.hasAttribute("data-deezer")) { preview(b); }
       else if (b.hasAttribute("data-cal")) { calendar(b.dataset.cal); }
+      else if (b.hasAttribute("data-open")) {
+        var id = b.dataset.open, panel = $("more-" + id), now = b.getAttribute("aria-expanded") !== "true";
+        b.setAttribute("aria-expanded", String(now)); panel.hidden = !now;
+        if (now) openGigs[id] = true; else delete openGigs[id];
+      }
       else if (b.hasAttribute("data-widen")) {
         if (b.dataset.widen === "size") { state.size = "all"; setPressed("size", "all"); } else { state.when = "month"; setPressed("when", "month"); }
         render();

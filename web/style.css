@@ -1,4 +1,4 @@
-/* Undercard. One idea carries the look: every gig is a ticket stub. Everything else stays quiet. */
+/* Undercard. Dense, quiet gig cards; the pink is kept for what matches your taste and for listening. */
 
 :root {
   --display: "Big Shoulders Display", "Arial Narrow", sans-serif;
@@ -142,50 +142,55 @@ button { font: inherit; color: inherit; }
 
 /* ------------------------------------------------------------ days and gigs */
 
-.day h2 { font: 800 34px/1.05 var(--display); margin: 26px 0 12px; letter-spacing: 0.01em; }
+.day h2 { font: 800 24px/1.1 var(--display); margin: 18px 0 6px; letter-spacing: 0.01em; }
 
+/* One compact card per gig: when and how big on the left, who and where in the middle, a
+   preview on the right. Tapping the card opens the travel, tickets and calendar. */
 .gig {
-  --notch: 9px;
-  position: relative; display: grid; grid-template-columns: 78px 1fr;
-  background: var(--card); border-radius: var(--r); margin-bottom: 12px;
+  display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: start;
+  background: var(--card); border-radius: 12px; margin-bottom: 6px;
   box-shadow: 0 1px 0 var(--line);
 }
-/* The perforation between stub and ticket: a dashed line with a notch bitten out at each end. */
-.gig::before, .gig::after {
-  content: ""; position: absolute; left: calc(78px - var(--notch)); width: calc(var(--notch) * 2); height: calc(var(--notch) * 2);
-  border-radius: 50%; background: var(--paper);
+.gig.is-for-you { box-shadow: inset 4px 0 0 var(--pink-fill), 0 1px 0 var(--line); }
+.gig-head { margin: 0; font: inherit; min-width: 0; }
+.gig-toggle {
+  display: grid; grid-template-columns: 50px minmax(0, 1fr); gap: 0 10px; align-items: start;
+  width: 100%; border: 0; background: none; text-align: left; padding: 10px 10px 10px 12px; cursor: pointer;
+  border-radius: 12px;
 }
-.gig::before { top: calc(var(--notch) * -1); }
-.gig::after { bottom: calc(var(--notch) * -1); }
-.stub {
-  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px;
-  border-right: 2px dashed var(--line); padding: 14px 6px; text-align: center;
-  border-radius: var(--r) 0 0 var(--r);
-}
-.stub-time { font: 800 26px/1 var(--display); }
-.stub-price { font-size: 13px; font-weight: 700; color: var(--muted); }
-.gig.is-for-you .stub { background: var(--pink-fill); color: #fff; border-right-color: rgba(255, 255, 255, 0.7); }
-.gig.is-for-you .stub-price { color: #fff; }
-
-.gig-main { padding: 14px 16px 14px 18px; min-width: 0; }
-.match { margin: 0 0 2px; color: var(--pink); font-weight: 700; font-size: 14px; }
-.acts { margin: 0; font-weight: 400; line-height: 1.15; }
-.headliner { font: 800 27px/1.05 var(--display); letter-spacing: 0.01em; }
-.with { display: block; color: var(--muted); font-size: 15px; margin-top: 3px; }
-.meta { margin: 6px 0 0; display: flex; flex-wrap: wrap; gap: 4px 12px; font-size: 14px; }
-.size { font-weight: 700; }
+.gig-when { display: flex; flex-direction: column; gap: 3px; padding-top: 2px; }
+.gig-time { font: 800 20px/1 var(--display); letter-spacing: 0.01em; }
+.gig-size { font-size: 12px; font-weight: 700; line-height: 1; }
 .size-small, .size-unknown { color: var(--blue); }
 .size-rising, .size-big { color: var(--muted); }
-.genre { color: var(--muted); }
-.where { margin: 6px 0 0; }
-.venue-btn { border: 0; background: none; padding: 0; font-weight: 700; text-decoration: underline; text-decoration-color: var(--line); text-underline-offset: 3px; cursor: pointer; }
-.travel { margin: 4px 0 0; font-size: 14px; color: var(--muted); }
+.gig-body { display: flex; flex-direction: column; min-width: 0; }
+.gig-body > span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.match { color: var(--pink); font-weight: 700; font-size: 13px; line-height: 1.3; }
+.headliner { font: 800 21px/1.1 var(--display); letter-spacing: 0.01em; }
+.with { color: var(--muted); font-size: 14px; line-height: 1.35; }
+.where { font-size: 14px; line-height: 1.35; margin-top: 1px; }
+.venue-name { font-weight: 600; }
+.cost { color: var(--muted); margin-left: 10px; }
+
+.play {
+  width: 40px; height: 40px; margin: 11px 12px 0 0; border-radius: 50%; flex: none;
+  display: grid; place-items: center; cursor: pointer;
+  border: 1.5px solid var(--pink); background: var(--card); color: var(--pink);
+}
+.play svg { width: 16px; height: 16px; fill: currentColor; }
+.play.is-playing { background: var(--pink-fill); border-color: var(--pink-fill); color: #fff; }
+.play.is-loading { opacity: 0.6; }
+.play:disabled { opacity: 0.35; cursor: default; }
+
+.more { grid-column: 1 / -1; padding: 0 12px 12px 72px; }
+.about-gig, .travel { margin: 0 0 4px; font-size: 14px; color: var(--muted); }
 .travel a { color: var(--blue); font-weight: 600; }
-.actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
+.actions { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 10px; }
 .btn {
   display: inline-flex; align-items: center; gap: 6px; border: 1px solid var(--line); background: var(--card);
-  border-radius: 999px; padding: 7px 13px; font-size: 14px; font-weight: 600; text-decoration: none; cursor: pointer;
+  border-radius: 999px; padding: 6px 12px; font-size: 14px; font-weight: 600; text-decoration: none; cursor: pointer;
 }
+.btn-main { background: var(--ink); border-color: var(--ink); color: var(--paper); }
 .btn-play { border-color: var(--pink); color: var(--pink); }
 .btn-play svg { width: 14px; height: 14px; fill: currentColor; }
 .btn-play.is-playing { background: var(--pink-fill); color: #fff; border-color: var(--pink-fill); }
@@ -193,6 +198,7 @@ button { font: inherit; color: inherit; }
 .btn-play:disabled { opacity: 0.6; cursor: default; }
 .btn-quiet { color: var(--muted); }
 .listed { font-size: 14px; color: var(--muted); align-self: center; }
+@media (max-width: 380px) { .more { padding-left: 12px; } }
 
 /* ------------------------------------------------------------ map pins and popups */
 
@@ -260,3 +266,6 @@ button { font: inherit; color: inherit; }
 .privacy { font-size: 13px; color: var(--muted); margin: 0 0 16px; }
 .trip-links a { display: inline-block; margin-right: 12px; }
 .travel b { color: var(--ink); }
+.gig-toggle[aria-expanded="true"] .gig-body > span { white-space: normal; }
+.more .actions { margin-left: -60px; }
+@media (max-width: 380px) { .more .actions { margin-left: 0; } }
