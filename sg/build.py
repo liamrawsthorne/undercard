@@ -10,7 +10,7 @@ from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
 from . import artists as artists_mod
-from . import places, sources
+from . import places, sources, venue_sites
 from .common import FetchError, norm, slug
 
 try:
@@ -135,12 +135,31 @@ def run(config, state, out, web, env=os.environ, now=None, log=print):
     state, out = Path(state), Path(out)
     log("Fetching gigs")
     raw, status = fetch_all(config, state, now, env=env, log=log)
+    if config.get("venue_sites"):
+        site_state = load_json(state / "venue_sites.json", {})
+        got, problems = venue_sites.fetch_all(config, site_state, today, log=log)
+        save_json(state / "venue_sites.json", site_state)
+        last_day = (now.astimezone(LONDON).date() + timedelta(days=config["days_ahead"])).isoformat()
+        got = [g for g in got if g["date"] <= last_day]
+        raw += got
+        status["venue"] = {"state": "ok" if got or not problems else "failed", "gigs": len(got),
+                           "sites": len(config["venue_sites"]), "problems": problems}
     venues = places.Venues()
     for g in raw:
         venues.add(g["venue"], g["area"])
     added, status["added"] = fetch_added(config, venues, env=env, log=log)
-    gigs = merge(raw + added, venues, today)
+    last_day = (now.astimezone(LONDON).date() + timedelta(days=config["days_ahead"])).isoformat()
+    gigs = merge([g for g in raw + added if g.get("date", "") <= last_day], venues, today)
     log(f"  {len(gigs)} gigs after merging")
+    if not gigs:
+        # Nothing real came in (no keys and every venue site failed): show the sample
+        # gigs, with their banner, rather than an empty page.
+        from . import sample
+        log("  No real gigs found; publishing the sample gigs instead")
+        stations = load_json(state / "stations.json", {}).get("stations") or [list(s) for s in places.FALLBACK_STATIONS]
+        data = sample.make(config, now, stations)
+        publish(data, out, web)
+        return data
 
     log("Sizing up the acts")
     cache = load_json(state / "artists.json", {})

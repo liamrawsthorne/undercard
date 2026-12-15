@@ -7,7 +7,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
-from sg import artists, build, places, sample, sources  # noqa: E402
+from sg import artists, build, places, sample, sources, venue_sites  # noqa: E402
 from sg.common import geohash, money, norm, walk_minutes  # noqa: E402
 
 CONFIG = json.loads((Path(__file__).resolve().parents[1] / "deploy" / "config.json").read_text())
@@ -202,6 +202,55 @@ class Site(unittest.TestCase):
             written = json.loads((Path(tmp) / "site" / "data" / "gigs.json").read_text())
             self.assertEqual(len(written["gigs"]), len(data["gigs"]))
             self.assertIn("style.css?v=", (Path(tmp) / "site" / "index.html").read_text())
+
+
+SITE = {"id": "test-venue", "name": "The Test Room", "area": "glasgow", "url": "https://example.com/events"}
+VENUE = {"name": "The Test Room", "lat": 55.86, "lon": -4.27}
+
+
+def page(*events):
+    return "<html><script type=\"application/ld+json\">" + json.dumps(list(events)) + "</script></html>"
+
+
+class VenueSiteTests(unittest.TestCase):
+    def test_dates_in_uk_time(self):
+        self.assertEqual(venue_sites.when("2027-1-8T22:00+0:00"), ("2027-01-08", "22:00"))
+        self.assertEqual(venue_sites.when("2027-06-02T18:30:00.000Z"), ("2027-06-02", "19:30"))  # BST
+        self.assertEqual(venue_sites.when("2027-06-02"), ("2027-06-02", None))
+
+    def test_reads_events_and_item_lists(self):
+        html = page({"@type": "Event", "name": "Gig A", "startDate": "2027-01-01T20:00"},
+                    {"@type": "ItemList", "itemListElement": [{"@type": "ListItem", "url": "https://example.com/e/1"}]})
+        self.assertEqual([e["name"] for e in venue_sites.events_in(html)], ["Gig A"])
+        self.assertEqual(venue_sites.itemlist_urls(html), ["https://example.com/e/1"])
+
+    def test_gig_from_event(self):
+        event = {"@type": "MusicEvent", "name": "Spite House at The Test Room, Glasgow on 20 Dec 2026",
+                 "startDate": "2026-12-20T19:30:00.000Z", "url": "https://example.com/e/spite",
+                 "performer": [{"name": "Spite House"}, {"name": "Prize Horse"}],
+                 "offers": {"price": "12.50"}}
+        gig = venue_sites.event_gig(event, SITE, VENUE)
+        self.assertEqual(gig["performers"], ["Spite House", "Prize Horse"])
+        self.assertEqual((gig["date"], gig["time"], gig["price_min"]), ("2026-12-20", "19:30", 12.5))
+        self.assertEqual(gig["source"], "venue")
+        self.assertEqual(gig["url"], "https://example.com/e/spite")
+
+    def test_leaves_out_nights_that_are_not_gigs(self):
+        for name in ("Rockeoke", "SLEAZYOKE", "THE SIMPLY SLEAZY&#8217;S OPEN MIC", "POTTERY - QUIZ OF THE YEAR",
+                     "Electronic Music Society Social", "Space Cowboy - A Tribute to Jamiroquai", "SMC Xmas Party"):
+            event = {"name": name, "startDate": "2027-01-08T20:00+0:00"}
+            self.assertIsNone(venue_sites.event_gig(event, SITE, VENUE), name)
+
+    def test_site_rules(self):
+        site = dict(SITE, include=r"\bgig\b", strip=r"^(?:basement|upstairs)?\s*gig\s*[-:]\s*", latest_start="21:30")
+        gig = venue_sites.event_gig({"name": "BASEMENT GIG &#8211; AMADEUS + SUPPORT", "startDate": "2026-12-19T19:30:00+00:00"}, site, VENUE)
+        self.assertEqual(gig["performers"], ["Amadeus"])
+        self.assertIsNone(venue_sites.event_gig({"name": "CLUB - SKID", "startDate": "2026-12-17T19:00:00+00:00"}, site, VENUE))
+        self.assertIsNone(venue_sites.event_gig({"name": "LATE GIG - X", "startDate": "2026-12-17T23:00:00+00:00"}, site, VENUE))
+
+    def test_cancelled_events_are_dropped(self):
+        event = {"name": "Gig", "startDate": "2027-01-01T20:00", "eventStatus": "https://schema.org/EventCancelled"}
+        self.assertIsNone(venue_sites.event_gig(event, SITE, VENUE))
 
 
 if __name__ == "__main__":

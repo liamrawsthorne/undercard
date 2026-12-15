@@ -235,7 +235,7 @@
     if (g.price_max && g.price_max > g.price_min) lo += "+";
     return lo;
   }
-  var SOURCE_NAMES = { ticketmaster: "Ticketmaster", skiddle: "Skiddle", added: "the venue or artist" };
+  var SOURCE_NAMES = { venue: "Venue websites", ticketmaster: "Ticketmaster", skiddle: "Skiddle", added: "the venue or artist" };
 
   // ---------------------------------------------------------------- getting there and home
 
@@ -317,8 +317,9 @@
     var t = trip(g, v);
     var links = g.links.map(function (l) {
       var name = SOURCE_NAMES[l.source] || l.source, url = safeUrl(l.url);
-      return url ? '<a class="btn" href="' + esc(url) + '" target="_blank" rel="noopener">Tickets on ' + esc(name === "the venue or artist" ? "the gig page" : name) + '</a>'
-                 : '<span class="listed">Listed by ' + esc(name) + '</span>';
+      var label = l.source === "venue" ? "Tickets from " + v.name : "Tickets on " + (l.source === "added" ? "the gig page" : name);
+      return url ? '<a class="btn" href="' + esc(url) + '" target="_blank" rel="noopener">' + esc(label) + '</a>'
+                 : '<span class="listed">Listed by ' + esc(l.source === "venue" ? v.name : name) + '</span>';
     }).join("");
     var listen = acts.filter(function (a) { return a.deezer; }).slice(0, 2).map(function (a) {
       return '<button type="button" class="btn btn-play" data-deezer="' + esc(a.deezer) + '" data-name="' + esc(a.name) + '">' +
@@ -357,14 +358,14 @@
       html += '<section class="day"><h2>' + esc(dayLabel(d, today)) + '</h2>' + list.map(function (x) { return card(x.g, liked); }).join("") + '</section>';
     });
     var where = { all: "Glasgow and Edinburgh", glasgow: "Glasgow", edinburgh: "Edinburgh" }[state.area];
-    var whenText = { tonight: "tonight", week: "this week", month: "in the next 30 days" }[state.when];
+    var whenText = { tonight: "tonight", week: "this week", month: "coming up" }[state.when];
     var kind = { small: "small gigs", rising: "small and rising gigs", all: "gigs" }[state.size];
     var n = shown.length;
     var countText = n ? n + " " + (n === 1 ? kind.replace(/gigs$/, "gig") : kind) + " " + whenText + (state.venue ? " at " + data.venues[state.venue].name : " in " + where) + "."
                       : "No " + kind + " " + whenText + " with these filters.";
     if (state.likes.length) countText += forYou ? " " + forYou + " sound" + (forYou === 1 ? "s" : "") + " like what you listen to." : " None sound like your artists yet.";
     $("count").textContent = countText;
-    $("list").innerHTML = html || '<p class="empty">Try <button type="button" class="link" data-widen="1">the next 30 days</button> or <button type="button" class="link" data-widen="size">bigger acts</button>.</p>';
+    $("list").innerHTML = html || '<p class="empty">Try <button type="button" class="link" data-widen="1">all dates</button> or <button type="button" class="link" data-widen="size">bigger acts</button>.</p>';
   }
 
   // ---------------------------------------------------------------- the map
@@ -466,10 +467,15 @@
   function renderSources() {
     var s = data.sources || {}, rows = [];
     var label = { ok: "working", stale: "using the last good copy", failed: "not working right now", "no key": "not connected yet", sample: "sample data" };
-    ["ticketmaster", "skiddle", "added"].forEach(function (k) {
-      var x = s[k]; if (!x) return;
-      rows.push("<li><b>" + esc(SOURCE_NAMES[k] === "the venue or artist" ? "Added by venues and artists" : SOURCE_NAMES[k]) + ":</b> " +
-        (x.state === "ok" || x.state === "stale" ? esc(x.gigs) + " gigs, " : "") + esc(label[x.state] || x.state) + "</li>");
+    ["venue", "skiddle", "ticketmaster", "added"].forEach(function (k) {
+      var x = s[k]; if (!x || (k === "ticketmaster" && x.state === "no key")) return;
+      var extra = "";
+      if (k === "venue") {
+        var bad = (x.problems || []).length;
+        extra = " from " + (x.sites - bad) + " venue" + (x.sites - bad === 1 ? "" : "s") + (bad ? " (" + bad + " not working right now)" : "");
+      }
+      rows.push("<li><b>" + esc(k === "added" ? "Added by venues and artists" : SOURCE_NAMES[k]) + ":</b> " +
+        (x.state === "ok" || x.state === "stale" ? esc(x.gigs) + " gigs" + esc(extra) + ", " : "") + esc(label[x.state] || x.state) + "</li>");
     });
     var one = (data.listed_in || {})["1"] || 0, total = data.gigs.length;
     var when = new Date(data.generated);
@@ -620,6 +626,9 @@
         n.innerHTML = "<b>These gigs are made up.</b> Undercard is waiting to connect to the real listings, so you can try everything, but don't go looking for these acts.";
         n.hidden = false;
       }
+      // Open on tonight, or the first window that has a gig in it.
+      ["tonight", "week", "month"].some(function (w) { state.when = w; return baseFiltered().length > 0; });
+      setPressed("when", state.when);
       initMap(); renderSources(); renderStations(); render(); fitArea();
     }).catch(function () {
       $("count").textContent = "Couldn't load the gigs. Check your connection and refresh the page.";

@@ -4,9 +4,9 @@
 #
 # One-time setup:
 #   Settings > Pages > Build and deployment > Source: GitHub Actions
-#   Settings > Secrets and variables > Actions: TICKETMASTER_API_KEY and SKIDDLE_API_KEY
+#   Settings > Secrets and variables > Actions: SKIDDLE_API_KEY (optional)
 #   Issues > Labels: create "approved" (and "gig", which the form adds)
-# With neither key set, the site is built from made-up sample gigs.
+# Venue websites need no key. If no real gigs come in at all, the site shows made-up sample gigs.
 
 name: Update Undercard
 
@@ -60,13 +60,7 @@ jobs:
           TICKETMASTER_API_KEY: ${{ secrets.TICKETMASTER_API_KEY }}
           SKIDDLE_API_KEY: ${{ secrets.SKIDDLE_API_KEY }}
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        run: |
-          if [ -z "$TICKETMASTER_API_KEY" ] && [ -z "$SKIDDLE_API_KEY" ]; then
-            echo "No listing keys yet: building from sample gigs"
-            python3 undercard.py sample --config deploy/config.json
-          else
-            python3 undercard.py update --config deploy/config.json
-          fi
+        run: python3 undercard.py update --config deploy/config.json
 
       - name: Save the caches
         env:

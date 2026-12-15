@@ -33,7 +33,7 @@
 
     <h2>What it does</h2>
     <ul>
-      <li><b>Every small gig on one map.</b> It checks Ticketmaster and Skiddle every few hours, and takes gigs that venues and artists add themselves. Some gigs are listed in only one of those places, so it checks them all.</li>
+      <li><b>Every small gig on one map.</b> Every few hours it reads the listings on small venues' own websites, and it takes gigs that venues and artists add themselves. Some gigs are listed in only one place, so it checks them all.</li>
       <li><b>Says how small each act is.</b> It looks up every act on Deezer, a music streaming service with a free, open catalogue, and reads its fan count.</li>
       <li><b>Matches what you listen to.</b> Add a few artists, and Undercard highlights small acts that Deezer lists as similar.</li>
       <li><b>Lets you listen first.</b> A short preview plays before you commit to a ticket.</li>
@@ -44,8 +44,12 @@
     <p>The biggest act on the bill decides. Under 20,000 Deezer fans is a small act, and up to 100,000 is a rising act. Anything bigger, or any gig whose cheapest ticket is £60 or more, is a big show. Acts we can't find on Deezer are marked "too new to size" and count as small, because they usually are. When two acts share a name, Undercard assumes the smaller one and says the size is unsure.</p>
     <p>Deezer is less popular in the UK than Spotify, so its fan counts are lower. They still put acts in the right order, which is what the sizes need.</p>
 
+    <h2 id="venues">Venue websites</h2>
+    <p>Many venues publish their listings in a standard format that search engines read. Undercard reads the same listings from The Hug and Pint, Nice N Sleazy and The Mash House, only where each site allows it and no more than once every three hours. It leaves out nights that aren't gigs, like karaoke, quizzes and club nights. Every gig links to the venue's own page, so tickets are bought from the venue.</p>
+    <p>Run a venue and want it added or left out? <a id="venue-issue" href="#">Open an issue on GitHub</a>.</p>
+
     <h2 id="add">Add a gig</h2>
-    <p>Putting on a gig that isn't on Ticketmaster or Skiddle? Add it with <a id="add-form" href="#">the gig form</a>. It needs a free GitHub account for now. We check each gig before it appears, usually within a day.</p>
+    <p>Putting on a gig that isn't listed here? Add it with <a id="add-form" href="#">the gig form</a>. It needs a free GitHub account for now. We check each gig before it appears, usually within a day.</p>
 
     <h2>Your privacy</h2>
     <p>Your profile stays in your browser: where you're coming from, how you get about, your station and the artists you add. Undercard has no accounts, no tracking and no server that could store them. To put your postcode or town on the map, your browser asks postcodes.io for it, and Undercard keeps only that location rounded to about 100 metres, not the postcode itself. When you add an artist, your browser asks Deezer for it directly. "Near me" uses your location only while the page is open.</p>
@@ -58,6 +62,7 @@
       if (!d.repo) return;
       document.getElementById("add-form").href = "https://github.com/" + d.repo + "/issues/new?template=add-a-gig.yml";
       document.getElementById("repo-link").href = "https://github.com/" + d.repo;
+      document.getElementById("venue-issue").href = "https://github.com/" + d.repo + "/issues/new";
     }).catch(function () {});
   </script>
 </body>

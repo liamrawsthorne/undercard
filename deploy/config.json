@@ -1,12 +1,63 @@
 {
   "name": "Undercard",
   "repo": "liamrawsthorne/undercard",
-  "days_ahead": 30,
+  "days_ahead": 90,
   "areas": [
-    {"id": "glasgow", "name": "Glasgow", "lat": 55.8609, "lon": -4.2514, "radius_miles": 6},
-    {"id": "edinburgh", "name": "Edinburgh", "lat": 55.9533, "lon": -3.1883, "radius_miles": 6}
+    {
+      "id": "glasgow",
+      "name": "Glasgow",
+      "lat": 55.8609,
+      "lon": -4.2514,
+      "radius_miles": 6
+    },
+    {
+      "id": "edinburgh",
+      "name": "Edinburgh",
+      "lat": 55.9533,
+      "lon": -3.1883,
+      "radius_miles": 6
+    }
   ],
-  "sizes": {"small_max_fans": 20000, "rising_max_fans": 100000, "big_min_price": 60},
+  "sizes": {
+    "small_max_fans": 20000,
+    "rising_max_fans": 100000,
+    "big_min_price": 60
+  },
   "deezer_budget": 700,
-  "approved_label": "approved"
+  "approved_label": "approved",
+  "venue_sites": [
+    {
+      "id": "hug-and-pint",
+      "name": "The Hug and Pint",
+      "area": "glasgow",
+      "city": "Glasgow",
+      "postcode": "G4 9AW",
+      "address": "171 Great Western Road",
+      "url": "https://www.thehugandpint.com/whats-on",
+      "follow_list": true,
+      "max_pages": 30,
+      "strip": "^first footing:?\\s*"
+    },
+    {
+      "id": "nice-n-sleazy",
+      "name": "Nice N Sleazy",
+      "area": "glasgow",
+      "city": "Glasgow",
+      "postcode": "G2 3LG",
+      "address": "421 Sauchiehall Street",
+      "url": "https://www.nicensleazy.com/events",
+      "include": "\\bgig\\b",
+      "strip": "^(?:basement|upstairs|downstairs|main room)?\\s*gig\\s*[-:]\\s*"
+    },
+    {
+      "id": "mash-house",
+      "name": "The Mash House",
+      "area": "edinburgh",
+      "city": "Edinburgh",
+      "postcode": "EH1 1JG",
+      "address": "37 Guthrie Street",
+      "url": "https://themashhouse.co.uk/",
+      "latest_start": "21:30"
+    }
+  ]
 }
