@@ -243,3 +243,20 @@ button { font: inherit; color: inherit; }
 .prose ul { padding-left: 20px; }
 .prose li { margin: 8px 0; }
 .prose a { color: var(--pink); font-weight: 600; }
+
+/* ------------------------------------------------------------ profile */
+
+.you-link { display: inline-flex; align-items: center; gap: 4px; border: 1px solid var(--line); background: var(--card); border-radius: 999px; padding: 7px 12px 7px 9px !important; max-width: 140px; }
+.you-link svg { width: 16px; height: 16px; fill: var(--pink-fill); flex: none; }
+.you-link span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-size: 14px; }
+.profile { margin-bottom: 10px; }
+.modes { border: 0; padding: 0; margin: 4px 0 14px; display: flex; flex-wrap: wrap; gap: 6px; }
+.modes legend { font-size: 14px; font-weight: 600; padding: 0; margin-bottom: 8px; }
+.modes label { position: relative; display: inline-flex; }
+.modes input { position: absolute; opacity: 0; inset: 0; margin: 0; cursor: pointer; }
+.modes label { border: 1px solid var(--line); border-radius: 999px; padding: 6px 13px; font-size: 14px; font-weight: 600; color: var(--muted); background: var(--paper); cursor: pointer; }
+.modes label:has(input:checked) { background: var(--ink); color: var(--paper); border-color: var(--ink); }
+.modes label:has(input:focus-visible) { outline: 3px solid var(--blue); outline-offset: 2px; }
+.privacy { font-size: 13px; color: var(--muted); margin: 0 0 16px; }
+.trip-links a { display: inline-block; margin-right: 12px; }
+.travel b { color: var(--ink); }

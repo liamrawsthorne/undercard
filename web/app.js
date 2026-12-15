@@ -12,13 +12,20 @@
     dist: "any",
     venue: null,
     likes: load("likes", []),
-    home: load("home", null),
+    profile: loadProfile(),
     pos: null
   };
   var playing = null;
 
   function load(k, d) {
     try { var v = localStorage.getItem(KEY + k); return v === null ? d : JSON.parse(v); } catch (e) { return d; }
+  }
+  function loadProfile() {
+    var p = load("profile", null) || { place: null, modes: ["walk", "train", "bus"], station: null };
+    var oldHome = load("home", null);  // the first version kept only a home station
+    if (oldHome && !p.station) p.station = oldHome;
+    if (!p.modes) p.modes = ["walk", "train", "bus"];
+    return p;
   }
   function save(k, v) { try { localStorage.setItem(KEY + k, JSON.stringify(v)); } catch (e) {} }
   function $(id) { return document.getElementById(id); }
@@ -230,31 +237,84 @@
   }
   var SOURCE_NAMES = { ticketmaster: "Ticketmaster", skiddle: "Skiddle", added: "the venue or artist" };
 
-  function trainsLink(g, v) {
-    if (!v.station) return "";
-    var t = (g.time || "20:00").split(":");
-    var end = Math.min(23 * 60 + 30, +t[0] * 60 + +t[1] + 150);
-    var hhmm = String(Math.floor(end / 60)).padStart(2, "0") + String(end % 60).padStart(2, "0");
-    var label = hhmm.slice(0, 2) + ":" + hhmm.slice(2);
-    var url, text;
-    if (state.home && state.home.crs && state.home.crs !== v.station.crs) {
-      url = "https://www.realtimetrains.co.uk/search/simple/gb-nr:" + v.station.crs + "/to/gb-nr:" + state.home.crs + "/" + g.date + "/" + hhmm;
-      text = "Trains to " + state.home.name + " after " + label;
-    } else {
-      url = "https://www.realtimetrains.co.uk/search/simple/gb-nr:" + v.station.crs + "/" + g.date + "/" + hhmm;
-      text = "Trains after " + label;
+  // ---------------------------------------------------------------- getting there and home
+
+  function hhmm(mins) { mins = Math.max(0, Math.min(23 * 60 + 59, mins)); return String(Math.floor(mins / 60)).padStart(2, "0") + String(mins % 60).padStart(2, "0"); }
+  function startMin(g) { var t = (g.time || "20:00").split(":"); return +t[0] * 60 + +t[1]; }
+  function endMin(g) { return Math.min(23 * 60 + 30, startMin(g) + 150); }
+  function clock(code) { return code.slice(0, 2) + ":" + code.slice(2); }
+  function rtt(from, to, date, code) {
+    return "https://www.realtimetrains.co.uk/search/simple/gb-nr:" + from + (to ? "/to/gb-nr:" + to : "") + "/" + date + "/" + code;
+  }
+  function gmaps(a, b) {
+    return "https://www.google.com/maps/dir/?api=1&origin=" + a.lat + "," + a.lon + "&destination=" + b.lat + "," + b.lon + "&travelmode=transit";
+  }
+  function link(url, text) { return '<a href="' + esc(url) + '" target="_blank" rel="noopener">' + esc(text) + '</a>'; }
+  function has(mode) { return (state.profile.modes || []).indexOf(mode) >= 0; }
+  function stationByCrs(crs) {
+    var s = (data.stations || []).filter(function (x) { return x[1] === crs; })[0];
+    return s ? { name: s[0], crs: s[1], lat: s[2], lon: s[3] } : null;
+  }
+  function homeStation() {
+    var p = state.profile;
+    if (p.station) return stationByCrs(p.station.crs) || p.station;
+    if (!p.place) return null;
+    var best = null;
+    (data.stations || []).forEach(function (s) {
+      if (s[2] == null) return;
+      var k = km(p.place.lat, p.place.lon, s[2], s[3]);
+      if (!best || k < best.k) best = { k: k, name: s[0], crs: s[1], lat: s[2], lon: s[3] };
+    });
+    return best && best.k <= 4 ? best : null;
+  }
+
+  // The best way from home to this gig and back, from distance, stations and how you travel.
+  function trip(g, v) {
+    var out = [], links = [], home = state.profile.place, vs = v.station;
+    var walkYou = walkFromYou(v);
+    if (walkYou != null) out.push(walkYou + " min walk from where you are now.");
+    var endCode = hhmm(endMin(g));
+    if (!home) {
+      if (vs) {
+        out.push(esc(vs.name) + " station is " + vs.walk_min + " min away.");
+        links.push(link(rtt(vs.crs, null, g.date, endCode), "Trains after " + clock(endCode)));
+      }
+      return { text: out.join(" "), links: links };
     }
-    return ' <a href="' + esc(url) + '" target="_blank" rel="noopener">' + esc(text) + '</a>';
+    var d = km(home.lat, home.lon, v.lat, v.lon);
+    var walk = walkMin(d), cycle = Math.max(2, Math.round(d * 1.3 / 15 * 60)), drive = Math.round(d * 1.4 / 25 * 60) + 5;
+    var hs = homeStation();
+    var hsWalk = hs && hs.lat != null ? walkMin(km(home.lat, home.lon, hs.lat, hs.lon)) : null;
+    var train = has("train") && hs && vs && hs.crs !== vs.crs && d > 4 && (hsWalk == null || hsWalk <= 30) && vs.walk_min <= 20;
+    var best, from = "<b>From " + esc(home.label.split(",")[0]) + ":</b> ";
+    if (has("walk") && walk <= 30) best = "walk, about " + walk + " min.";
+    else if (has("cycle") && cycle <= 35) best = "cycle, about " + cycle + " min.";
+    else if (train) best = "train from " + esc(hs.name) + ". The venue is a " + vs.walk_min + " min walk from " + esc(vs.name) + ".";
+    else if (has("bus") || has("train")) best = "about " + (d < 10 ? d.toFixed(1) : Math.round(d)) + " km by public transport.";
+    else if (has("drive")) best = "car or taxi, about " + drive + " min.";
+    else best = "about " + (d < 10 ? d.toFixed(1) : Math.round(d)) + " km away.";
+    out.push(from + best);
+    // Routes open in Google Maps, which knows the timetables, changes and last trains.
+    if (train) {
+      links.push(link(gmaps(home, v), "Route there"));
+      links.push(link(gmaps(v, home), "Route home after " + clock(endCode)));
+      if (endMin(g) >= 22 * 60 + 30) out.push("Check the last train home before you buy.");
+    } else if (!(has("walk") && walk <= 30) && !(has("cycle") && cycle <= 35)) {
+      if (has("bus") || has("train")) {
+        links.push(link(gmaps(home, v), "Route there"));
+        links.push(link(gmaps(v, home), "Route home after " + clock(endCode)));
+      } else if (has("drive")) {
+        out.push("Cabs are busiest at closing time, so book ahead.");
+      }
+    }
+    return { text: out.join(" "), links: links };
   }
 
   function card(g, liked) {
     var v = data.venues[g.venue], match = matchFor(g, liked);
     var acts = g.acts.map(function (k) { return data.acts[k] || { name: k }; });
     var head = acts[0], rest = acts.slice(1);
-    var walk = walkFromYou(v);
-    var travel = [];
-    if (walk != null) travel.push(walk + " min walk from you.");
-    if (v.station) travel.push(esc(v.station.name) + " station is " + v.station.walk_min + " min away." + trainsLink(g, v));
+    var t = trip(g, v);
     var links = g.links.map(function (l) {
       var name = SOURCE_NAMES[l.source] || l.source, url = safeUrl(l.url);
       return url ? '<a class="btn" href="' + esc(url) + '" target="_blank" rel="noopener">Tickets on ' + esc(name === "the venue or artist" ? "the gig page" : name) + '</a>'
@@ -275,7 +335,7 @@
         '<p class="where"><span class="visually-hidden">' + esc(g.time || "Time to be confirmed") + ', ' + esc(price(g)) + '. </span>' +
           '<button type="button" class="venue-btn" data-venue="' + esc(g.venue) + '">' + esc(v.name) + '</button>' +
           (v.city ? ', ' + esc(v.city) : "") + '</p>' +
-        (travel.length ? '<p class="travel">' + travel.join(" ") + '</p>' : "") +
+        (t.text || t.links.length ? '<p class="travel">' + t.text + (t.links.length ? ' <span class="trip-links">' + t.links.join("") + '</span>' : "") + '</p>' : "") +
         '<div class="actions">' + listen + links +
           '<button type="button" class="btn btn-quiet" data-cal="' + esc(g.id) + '">Add to calendar</button></div>' +
       '</div></article>';
@@ -421,7 +481,52 @@
 
   function renderStations() {
     $("stations").innerHTML = (data.stations || []).map(function (s) { return '<option value="' + esc(s[0]) + '">'; }).join("");
-    if (state.home) $("home-input").value = state.home.name;
+    renderProfile();
+  }
+
+  var MODE_NAMES = { walk: "on foot", cycle: "by bike", train: "by train", bus: "by bus", drive: "by car or taxi" };
+  function renderProfile() {
+    var p = state.profile;
+    document.querySelectorAll('input[name="mode"]').forEach(function (c) { c.checked = has(c.value); });
+    var hs = data ? homeStation() : null;
+    $("home-input").value = p.station ? p.station.name : "";
+    $("home-input").placeholder = hs && !p.station ? hs.name + " (nearest)" : "We'll pick the nearest one";
+    $("place-input").placeholder = p.place ? p.place.label : "Postcode or town, e.g. G12 8QQ or Stirling";
+    var modes = (p.modes || []).map(function (m) { return MODE_NAMES[m]; });
+    $("profile-sub").textContent = p.place
+      ? "From " + p.place.label + (modes.length ? ", " + (modes.length > 1 ? modes.slice(0, -1).join(", ") + " or " + modes[modes.length - 1] : modes[0]) : "") + "."
+      : "Add your postcode or town and we'll show the best way to each gig and back.";
+    $("you-label").textContent = p.place ? p.place.label.split(",")[0] : "Add home";
+  }
+  function saveProfile() { save("profile", state.profile); renderProfile(); render(); }
+
+  // Postcode, postcode district or town, looked up on postcodes.io from the browser.
+  function findPlace(text) {
+    var pc = text.toUpperCase().replace(/[^A-Z0-9]/g, "");
+    var base = "https://api.postcodes.io/";
+    var round = function (x) { return Math.round(x * 1000) / 1000; };
+    if (/^[A-Z]{1,2}\d[A-Z\d]?\d[A-Z]{2}$/.test(pc)) {
+      return fetch(base + "postcodes/" + pc).then(function (r) { return r.json(); }).then(function (d) {
+        var r = d.result; if (!r) throw new Error("none");
+        return { label: r.outcode + ", " + (r.admin_district || r.region || ""), lat: round(r.latitude), lon: round(r.longitude) };
+      });
+    }
+    if (/^[A-Z]{1,2}\d[A-Z\d]?$/.test(pc)) {
+      return fetch(base + "outcodes/" + pc).then(function (r) { return r.json(); }).then(function (d) {
+        var r = d.result; if (!r) throw new Error("none");
+        return { label: r.outcode + ", " + ((r.admin_district || [])[0] || ""), lat: round(r.latitude), lon: round(r.longitude) };
+      });
+    }
+    return fetch(base + "places?limit=20&q=" + encodeURIComponent(text)).then(function (r) { return r.json(); }).then(function (d) {
+      var rank = { City: 0, Town: 1, "Suburban Area": 2, Village: 3, Hamlet: 4, "Other Settlement": 5 };
+      var list = (d.result || []).filter(function (p) { return p.local_type in rank; });
+      list.sort(function (a, b) {
+        var sa = a.country === "Scotland" ? 0 : 10, sb = b.country === "Scotland" ? 0 : 10;
+        return (sa + rank[a.local_type]) - (sb + rank[b.local_type]);
+      });
+      var p = list[0]; if (!p) throw new Error("none");
+      return { label: p.name_1 + (p.county_unitary && p.county_unitary !== p.name_1 ? ", " + p.county_unitary : ""), lat: round(p.latitude), lon: round(p.longitude) };
+    });
   }
 
   function setPressed(attr, value) {
@@ -454,9 +559,41 @@
     $("home-input").addEventListener("change", function () {
       var val = norm(this.value);
       var hit = (data.stations || []).filter(function (s) { return norm(s[0]) === val; })[0];
-      state.home = hit ? { name: hit[0], crs: hit[1] } : null;
-      save("home", state.home);
-      render();
+      state.profile.station = hit ? { name: hit[0], crs: hit[1] } : null;
+      saveProfile();
+    });
+    $("place-form").addEventListener("submit", function (e) {
+      e.preventDefault();
+      var text = $("place-input").value.trim(), status = $("place-status");
+      if (!text) return;
+      status.textContent = "Finding " + text + "…";
+      findPlace(text).then(function (place) {
+        state.profile.place = place;
+        state.profile.station = null;  // pick the nearest station to the new home
+        $("place-input").value = "";
+        status.textContent = "Saved. Showing trips from " + place.label + ".";
+        saveProfile();
+      }).catch(function () {
+        status.textContent = "Couldn't find " + text + ". Try a full postcode or the name of your town.";
+      });
+    });
+    document.querySelectorAll('input[name="mode"]').forEach(function (c) {
+      c.addEventListener("change", function () {
+        state.profile.modes = Array.prototype.filter.call(document.querySelectorAll('input[name="mode"]'), function (x) { return x.checked; }).map(function (x) { return x.value; });
+        saveProfile();
+      });
+    });
+    $("profile-clear").addEventListener("click", function () {
+      state.profile = { place: null, modes: ["walk", "train", "bus"], station: null };
+      try { localStorage.removeItem(KEY + "home"); } catch (e) {}
+      $("place-status").textContent = "Cleared.";
+      saveProfile();
+    });
+    $("you-link").addEventListener("click", function (e) {
+      e.preventDefault();
+      $("profile").open = true;
+      $("profile").scrollIntoView({ behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth", block: "start" });
+      setTimeout(function () { $("place-input").focus({ preventScroll: true }); }, 350);
     });
     $("player").addEventListener("pause", stopPlaying);
     $("player").addEventListener("ended", stopPlaying);

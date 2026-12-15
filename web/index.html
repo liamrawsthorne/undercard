@@ -34,6 +34,10 @@
       <button type="button" data-area="edinburgh" aria-pressed="false">Edinburgh</button>
     </div>
     <div class="top-links">
+      <a href="#profile" id="you-link" class="you-link" aria-label="Your trips" title="Where you're coming from">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2a7 7 0 0 0-7 7c0 5 7 13 7 13s7-8 7-13a7 7 0 0 0-7-7zm0 9.5A2.5 2.5 0 1 1 12 6.5a2.5 2.5 0 0 1 0 5z"/></svg>
+        <span id="you-label">Add home</span>
+      </a>
       <a href="about.html">About</a>
       <button type="button" class="icon-btn" id="theme" aria-label="Switch to dark mode" title="Light or dark">
         <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3a9 9 0 1 0 9 9 7 7 0 0 1-9-9z"/></svg>
@@ -75,6 +79,34 @@
         </div>
       </div>
 
+      <details class="taste profile" id="profile">
+        <summary>
+          <span class="taste-title">Where are you coming from?</span>
+          <span class="taste-sub" id="profile-sub">Add your postcode or town and we'll show the best way to each gig and back.</span>
+        </summary>
+        <form id="place-form" class="like-form" autocomplete="off">
+          <label for="place-input" class="visually-hidden">Your postcode or town</label>
+          <input id="place-input" name="place" type="text" placeholder="Postcode or town, e.g. G12 8QQ or Stirling" maxlength="40">
+          <button type="submit">Save</button>
+        </form>
+        <p class="like-status" id="place-status" role="status"></p>
+        <fieldset class="modes">
+          <legend>How do you get about?</legend>
+          <label><input type="checkbox" name="mode" value="walk"> Walk</label>
+          <label><input type="checkbox" name="mode" value="cycle"> Cycle</label>
+          <label><input type="checkbox" name="mode" value="train"> Train</label>
+          <label><input type="checkbox" name="mode" value="bus"> Bus</label>
+          <label><input type="checkbox" name="mode" value="drive"> Car or taxi</label>
+        </fieldset>
+        <div class="home">
+          <label for="home-input">Your station</label>
+          <input id="home-input" list="stations" placeholder="We'll pick the nearest one" autocomplete="off">
+          <datalist id="stations"></datalist>
+        </div>
+        <p class="privacy">Saved on this device only. To find you on the map, we send just the postcode or town to postcodes.io, and we keep its location to the nearest 100 metres, not the postcode.
+          <button type="button" class="link" id="profile-clear">Clear</button></p>
+      </details>
+
       <details class="taste" id="taste">
         <summary>
           <span class="taste-title">What do you listen to?</span>
@@ -87,11 +119,6 @@
         </form>
         <p class="like-status" id="like-status" role="status"></p>
         <ul class="likes" id="likes"></ul>
-        <div class="home">
-          <label for="home-input">Your home station, for trains after the gig</label>
-          <input id="home-input" list="stations" placeholder="e.g. Stirling" autocomplete="off">
-          <datalist id="stations"></datalist>
-        </div>
       </details>
 
       <div class="venue-filter" id="venue-filter" hidden>

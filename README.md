@@ -10,7 +10,7 @@ Grassroots venues sold 38.7% of the capacity at their ticketed shows in 2025. Gi
 - **How small each act is:** fan counts from Deezer's free API. Under 20,000 fans is small, up to 100,000 is rising, and anything bigger (or a £60+ ticket) is a big show.
 - **Matching your taste:** add artists you like, and the site highlights acts that Deezer lists as similar. The lookups run in your browser, and your list stays there.
 - **A preview before you buy:** a 30-second clip from Deezer, fetched when you press play.
-- **There and home:** walking time from you, the nearest station, and a link to the trains after the gig (to your home station, if you set one).
+- **A profile for getting there and back:** save your postcode or town, how you get about (on foot, bike, train, bus, car or taxi) and your station. Each gig then shows the best way there and back, with routes that open in Google Maps. The profile stays in the browser; only the postcode or town is sent to postcodes.io, and only a location rounded to about 100 metres is kept.
 - **Filters:** tonight, this week or the next 30 days; small, rising or everything; price; within a 20-minute walk.
 
 ## How it runs

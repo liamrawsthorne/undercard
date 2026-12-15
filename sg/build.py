@@ -200,7 +200,7 @@ def assemble(config, gigs, venue_items, cache, stations, status, now, sample=Fal
         "venues": used_venues,
         "acts": acts_out,
         "gigs": gigs,
-        "stations": sorted([s[0], s[1]] for s in stations),
+        "stations": sorted([s[0], s[1], round(s[2], 4), round(s[3], 4)] for s in stations),
     }
 
 
