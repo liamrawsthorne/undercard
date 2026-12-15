@@ -62,6 +62,10 @@
           <button type="button" data-when="tonight" aria-pressed="true">Tonight</button>
           <button type="button" data-when="week" aria-pressed="false">This week</button>
           <button type="button" data-when="month" aria-pressed="false">All dates</button>
+          <button type="button" data-when="range" aria-pressed="false">Pick dates</button>
+        </div>
+        <div class="seg" role="group" aria-label="Saved" id="saved-group" hidden>
+          <button type="button" id="saved-only" aria-pressed="false">Saved only</button>
         </div>
         <div class="seg" role="group" aria-label="Size of act">
           <button type="button" data-size="small" aria-pressed="true" title="Acts with under 20,000 fans, and acts too new to size">Small</button>
@@ -78,6 +82,41 @@
           <button type="button" data-dist="20" aria-pressed="false">20 min walk</button>
         </div>
       </div>
+
+      <div class="range" id="range" role="group" aria-label="Dates" hidden>
+        <label>From <input type="date" id="from"></label>
+        <label>To <input type="date" id="to"></label>
+        <button type="button" class="link" id="weekend">This weekend</button>
+      </div>
+
+      <details class="taste" id="saved">
+        <summary>
+          <span class="taste-title">Saved artists and venues</span>
+          <span class="taste-sub" id="saved-sub">Open a gig and save its artists or venue to keep track of them.</span>
+        </summary>
+        <div id="saved-lists"></div>
+        <div class="account" id="account" hidden>
+          <div id="signed-out">
+            <p class="account-lead">Sign in to keep your saves, home and artists on all your devices.</p>
+            <form id="email-form" class="like-form" autocomplete="on">
+              <label for="email-input" class="visually-hidden">Your email address</label>
+              <input id="email-input" name="email" type="email" placeholder="Your email address" autocomplete="email" required>
+              <button type="submit">Email me</button>
+            </form>
+            <form id="code-form" class="like-form" autocomplete="off" hidden>
+              <label for="code-input" class="visually-hidden">Code from the email</label>
+              <input id="code-input" name="code" inputmode="numeric" autocomplete="one-time-code" placeholder="Code from the email" maxlength="10">
+              <button type="submit">Sign in</button>
+            </form>
+          </div>
+          <div id="signed-in" hidden>
+            <p class="account-lead" id="signed-in-as"></p>
+            <p class="account-actions"><button type="button" class="link" id="sign-out">Sign out</button>
+              <button type="button" class="link link-quiet" id="delete-account">Delete my account</button></p>
+          </div>
+          <p class="like-status" id="account-status" role="status"></p>
+        </div>
+      </details>
 
       <details class="taste profile" id="profile">
         <summary>
@@ -103,7 +142,7 @@
           <input id="home-input" list="stations" placeholder="We'll pick the nearest one" autocomplete="off">
           <datalist id="stations"></datalist>
         </div>
-        <p class="privacy">Saved on this device only. To find you on the map, we send just the postcode or town to postcodes.io, and we keep its location to the nearest 100 metres, not the postcode.
+        <p class="privacy"><span id="profile-where">Saved on this device only.</span> To find you on the map, we send just the postcode or town to postcodes.io, and we keep its location to the nearest 100 metres, not the postcode.
           <button type="button" class="link" id="profile-clear">Clear</button></p>
       </details>
 

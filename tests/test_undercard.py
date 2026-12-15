@@ -287,5 +287,13 @@ class ListingQualityTests(unittest.TestCase):
         self.assertEqual({l["source"] for l in gigs[0]["links"]}, {"venue", "skiddle"})
 
 
+class AccountsConfigTests(unittest.TestCase):
+    def test_accounts_only_when_configured(self):
+        self.assertIsNone(build.accounts_config({"accounts": {"supabase_url": "", "supabase_key": ""}}))
+        self.assertIsNone(build.accounts_config({}))
+        self.assertEqual(build.accounts_config({"accounts": {"supabase_url": "https://x.supabase.co", "supabase_key": "sb_publishable_x"}}),
+                         {"url": "https://x.supabase.co", "key": "sb_publishable_x"})
+
+
 if __name__ == "__main__":
     unittest.main()

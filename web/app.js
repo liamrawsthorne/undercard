@@ -13,6 +13,9 @@
     venue: null,
     likes: load("likes", []),
     profile: loadProfile(),
+    saved: loadSaved(),
+    savedOnly: false,
+    from: null, to: null,
     pos: null
   };
   var playing = null;
@@ -27,7 +30,14 @@
     if (!p.modes) p.modes = ["walk", "train", "bus"];
     return p;
   }
-  function save(k, v) { try { localStorage.setItem(KEY + k, JSON.stringify(v)); } catch (e) {} }
+  function loadSaved() {
+    var s = load("saved", null) || {};
+    return { artists: s.artists || {}, venues: s.venues || {} };
+  }
+  function save(k, v) {
+    try { localStorage.setItem(KEY + k, JSON.stringify(v)); } catch (e) {}
+    if (k === "saved" || k === "likes" || k === "profile") account.changed();
+  }
   function $(id) { return document.getElementById(id); }
   function esc(s) {
     return String(s == null ? "" : s).replace(/[&<>"']/g, function (c) {
@@ -198,8 +208,14 @@
       var t = g.time.split(":"); return (+t[0] * 60 + +t[1]) > nowMinutes() - 150;
     }
     if (state.when === "week") return g.date < addDays(today, 7);
+    if (state.when === "range") return (!state.from || g.date >= state.from) && (!state.to || g.date <= state.to);
     return true;
   }
+  function isSaved(g) {
+    if (state.saved.venues[g.venue]) return true;
+    return g.acts.some(function (k) { return state.saved.artists[k]; });
+  }
+  function hasSaves() { return Object.keys(state.saved.artists).length + Object.keys(state.saved.venues).length > 0; }
   function baseFiltered() {
     var today = ukDate(new Date());
     return data.gigs.filter(function (g) {
@@ -207,6 +223,7 @@
       if (!v) return false;
       if (state.area !== "all" && v.area !== state.area) return false;
       if (!whenOk(g, today) || !sizeOk(g) || !priceOk(g)) return false;
+      if (state.savedOnly && !isSaved(g)) return false;
       if (state.dist !== "any" && state.pos && walkFromYou(v) > +state.dist) return false;
       return true;
     });
@@ -337,13 +354,19 @@
     var about = (g.size === "unknown" ? "Not on Deezer yet, so too new to size" : sizeLabel(g) + (/fans/.test(sizeLabel(g)) ? " on Deezer" : "")) +
       (g.genres && g.genres.length ? ". " + g.genres.slice(0, 2).join(", ") : "") + ".";
     var more = "more-" + g.id;
+    var STAR = '<svg class="star" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3l2.7 5.6 6.1.9-4.4 4.3 1 6.1L12 17l-5.4 2.9 1-6.1-4.4-4.3 6.1-.9z"/></svg>';
+    var chip = function (kind, key, name) {
+      var on = !!state.saved[kind][key];
+      return '<button type="button" class="chip" data-save="' + esc(kind + ":" + key) + '" data-label="' + esc(name) + '" aria-pressed="' + on + '">' + STAR + esc(name) + '</button>';
+    };
+    var saves = g.acts.slice(0, 4).map(function (k, i) { return chip("artists", k, acts[i].name); }).join("") + chip("venues", g.venue, v.name);
     return '<article class="gig' + (match ? " is-for-you" : "") + '" id="gig-' + esc(g.id) + '">' +
       '<h3 class="gig-head"><button type="button" class="gig-toggle" data-open="' + esc(g.id) + '" aria-expanded="' + open + '" aria-controls="' + esc(more) + '">' +
         '<span class="gig-when"><span class="gig-time">' + esc(g.time || "tbc") + '</span>' +
           '<span class="gig-size size-' + esc(g.size) + '">' + esc(SIZE_WORD[g.size] || "") + '</span></span>' +
         '<span class="gig-body">' +
           (match ? '<span class="match">' + esc(match.text) + '</span>' : "") +
-          '<span class="headliner">' + esc(head.name) + '</span>' +
+          '<span class="headliner">' + (isSaved(g) ? STAR.replace('aria-hidden="true"', 'role="img" aria-label="Saved"') : "") + esc(head.name) + '</span>' +
           (rest.length ? '<span class="with">with ' + esc(rest.map(function (a) { return a.name; }).join(", ")) + '</span>' : "") +
           '<span class="where"><span class="venue-name">' + esc(v.name) + '</span>' + (cost ? '<span class="cost">' + esc(cost) + '</span>' : "") + '</span>' +
         '</span>' +
@@ -351,6 +374,7 @@
       play +
       '<div class="more" id="' + esc(more) + '"' + (open ? "" : " hidden") + '>' +
         '<p class="about-gig">' + esc(about) + '</p>' +
+        '<div class="saves" role="group" aria-label="Save"><span class="saves-label">Save</span>' + saves + '</div>' +
         (t.text || t.links.length ? '<p class="travel">' + t.text + (t.links.length ? ' <span class="trip-links">' + t.links.join("") + '</span>' : "") + '</p>' : "") +
         '<div class="actions">' + links + listenMore +
           '<button type="button" class="btn btn-quiet" data-cal="' + esc(g.id) + '">Add to calendar</button>' +
@@ -375,14 +399,76 @@
       html += '<section class="day"><h2>' + esc(dayLabel(d, today)) + '</h2>' + list.map(function (x) { return card(x.g, liked); }).join("") + '</section>';
     });
     var where = { all: "Glasgow and Edinburgh", glasgow: "Glasgow", edinburgh: "Edinburgh" }[state.area];
-    var whenText = { tonight: "tonight", week: "this week", month: "coming up" }[state.when];
+    var whenText = { tonight: "tonight", week: "this week", month: "coming up", range: rangeText() }[state.when];
     var kind = { small: "small gigs", rising: "small and rising gigs", all: "gigs" }[state.size];
+    if (state.savedOnly) kind = kind.replace(/gigs$/, "gigs by your saved artists and venues");
     var n = shown.length;
     var countText = n ? n + " " + (n === 1 ? kind.replace(/gigs$/, "gig") : kind) + " " + whenText + (state.venue ? " at " + data.venues[state.venue].name : " in " + where) + "."
                       : "No " + kind + " " + whenText + " with these filters.";
     if (state.likes.length) countText += forYou ? " " + forYou + " sound" + (forYou === 1 ? "s" : "") + " like what you listen to." : " None sound like your artists yet.";
     $("count").textContent = countText;
     $("list").innerHTML = html || '<p class="empty">Try <button type="button" class="link" data-widen="1">all dates</button> or <button type="button" class="link" data-widen="size">bigger acts</button>.</p>';
+    renderSaved();
+  }
+  function shortDate(iso) {
+    return new Date(iso + "T12:00:00Z").toLocaleDateString("en-GB", { weekday: "short", day: "numeric", month: "short", timeZone: "UTC" });
+  }
+  function rangeText() {
+    if (!state.from && !state.to) return "coming up";
+    if (state.from && state.from === state.to) return "on " + shortDate(state.from);
+    if (!state.to) return "from " + shortDate(state.from);
+    if (!state.from) return "until " + shortDate(state.to);
+    return "from " + shortDate(state.from) + " to " + shortDate(state.to);
+  }
+  // Friday to Sunday; from Friday on, the weekend we're in.
+  function weekend(today) {
+    var dow = new Date(today + "T12:00:00Z").getUTCDay();  // 0 Sunday
+    var fri = dow === 0 ? addDays(today, -2) : dow === 6 ? addDays(today, -1) : addDays(today, 5 - dow);
+    return [fri < today ? today : fri, addDays(fri, 2)];
+  }
+  function showRange() {
+    var box = $("range"), today = ukDate(new Date()), last = addDays(today, (data && data.days_ahead) || 90);
+    box.hidden = state.when !== "range";
+    if (box.hidden) return;
+    if (!state.from) { var w = weekend(today); state.from = w[0]; state.to = w[1]; }
+    ["from", "to"].forEach(function (id) { var el = $(id); el.min = today; el.max = last; el.value = state[id] || ""; });
+  }
+
+  // ---------------------------------------------------------------- saved artists and venues
+
+  function toggleSave(kind, key, label) {
+    var bucket = state.saved[kind];
+    if (bucket[key]) delete bucket[key]; else bucket[key] = label;
+    save("saved", state.saved);
+    if (!hasSaves()) state.savedOnly = false;
+    render();
+  }
+  function renderSaved() {
+    if (!data) return;
+    var today = ukDate(new Date());
+    var upcoming = function (test) { return data.gigs.filter(function (g) { return g.date >= today && test(g); }).length; };
+    var row = function (kind, key, name, n) {
+      return '<li><span>' + esc(name) + ' <span class="saved-n">' + (n ? n + " gig" + (n === 1 ? "" : "s") + " coming up" : "no gigs listed yet") + '</span></span>' +
+        '<button type="button" data-unsave="' + esc(kind + ":" + key) + '" aria-label="Remove ' + esc(name) + '">×</button></li>';
+    };
+    var artists = Object.keys(state.saved.artists).map(function (k) {
+      return row("artists", k, state.saved.artists[k], upcoming(function (g) { return g.acts.indexOf(k) >= 0; }));
+    });
+    var venues = Object.keys(state.saved.venues).map(function (k) {
+      return row("venues", k, state.saved.venues[k], upcoming(function (g) { return g.venue === k; }));
+    });
+    $("saved-lists").innerHTML =
+      (artists.length ? '<h3 class="saved-h">Artists</h3><ul class="saved-list">' + artists.join("") + '</ul>' : "") +
+      (venues.length ? '<h3 class="saved-h">Venues</h3><ul class="saved-list">' + venues.join("") + '</ul>' : "");
+    var total = data.gigs.filter(function (g) { return g.date >= today && isSaved(g); }).length;
+    var parts = [];
+    if (artists.length) parts.push(artists.length + " artist" + (artists.length === 1 ? "" : "s"));
+    if (venues.length) parts.push(venues.length + " venue" + (venues.length === 1 ? "" : "s"));
+    $("saved-sub").textContent = parts.length
+      ? parts.join(" and ") + " saved, with " + total + " gig" + (total === 1 ? "" : "s") + " coming up."
+      : "Open a gig and save its artists or venue to keep track of them.";
+    $("saved-group").hidden = !hasSaves();
+    $("saved-only").setAttribute("aria-pressed", String(state.savedOnly));
   }
 
   // ---------------------------------------------------------------- the map
@@ -563,7 +649,7 @@
       var b = e.target.closest("button, a");
       if (!b) return;
       if (b.hasAttribute("data-area")) { state.area = b.dataset.area; save("area", state.area); setPressed("area", state.area); state.venue = null; $("venue-filter").hidden = true; fitArea(); render(); }
-      else if (b.hasAttribute("data-when")) { state.when = b.dataset.when; setPressed("when", state.when); render(); if (!state.pos) fitArea(); }
+      else if (b.hasAttribute("data-when")) { state.when = b.dataset.when; setPressed("when", state.when); showRange(); render(); if (!state.pos) fitArea(); }
       else if (b.hasAttribute("data-size")) { state.size = b.dataset.size; save("size", state.size); setPressed("size", state.size); render(); if (!state.pos) fitArea(); }
       else if (b.hasAttribute("data-price")) { state.price = b.dataset.price; setPressed("price", state.price); render(); if (!state.pos) fitArea(); }
       else if (b.hasAttribute("data-dist")) { state.dist = b.dataset.dist; setPressed("dist", state.dist); render(); }
@@ -571,17 +657,39 @@
       else if (b.hasAttribute("data-remove")) { state.likes.splice(+b.dataset.remove, 1); save("likes", state.likes); renderLikes(); render(); }
       else if (b.hasAttribute("data-deezer")) { preview(b); }
       else if (b.hasAttribute("data-cal")) { calendar(b.dataset.cal); }
+      else if (b.hasAttribute("data-save")) {
+        var sv = b.dataset.save.split(":"); toggleSave(sv[0], sv.slice(1).join(":"), b.dataset.label);
+      }
+      else if (b.hasAttribute("data-unsave")) {
+        var us = b.dataset.unsave.split(":"), bucket = state.saved[us[0]]; delete bucket[us.slice(1).join(":")];
+        save("saved", state.saved); if (!hasSaves()) state.savedOnly = false; render();
+      }
+      else if (b.id === "saved-only") { state.savedOnly = !state.savedOnly; render(); if (!state.pos) fitArea(); }
+      else if (b.id === "weekend") {
+        var w = weekend(ukDate(new Date())); state.from = w[0]; state.to = w[1]; showRange(); render(); if (!state.pos) fitArea();
+      }
       else if (b.hasAttribute("data-open")) {
         var id = b.dataset.open, panel = $("more-" + id), now = b.getAttribute("aria-expanded") !== "true";
         b.setAttribute("aria-expanded", String(now)); panel.hidden = !now;
         if (now) openGigs[id] = true; else delete openGigs[id];
       }
       else if (b.hasAttribute("data-widen")) {
-        if (b.dataset.widen === "size") { state.size = "all"; setPressed("size", "all"); } else { state.when = "month"; setPressed("when", "month"); }
+        if (b.dataset.widen === "size") { state.size = "all"; setPressed("size", "all"); } else { state.when = "month"; setPressed("when", "month"); showRange(); }
         render();
       }
     });
     $("venue-clear").addEventListener("click", function () { chooseVenue(null); });
+    $("email-form").addEventListener("submit", function (e) { e.preventDefault(); var a = $("email-input").value.trim(); if (a) account.sendLink(a); });
+    $("code-form").addEventListener("submit", function (e) { e.preventDefault(); var c = $("code-input").value.replace(/\s/g, ""); if (c) account.useCode(c); });
+    $("sign-out").addEventListener("click", function () { account.signOut(); });
+    $("delete-account").addEventListener("click", function () { account.remove(); });
+    ["from", "to"].forEach(function (id) {
+      $(id).addEventListener("change", function () {
+        state[id] = this.value || null;
+        if (state.from && state.to && state.from > state.to) { if (id === "from") state.to = state.from; else state.from = state.to; showRange(); }
+        render(); if (!state.pos) fitArea();
+      });
+    });
     $("locate").addEventListener("click", locate);
     $("like-form").addEventListener("submit", function (e) { e.preventDefault(); addLike($("like-input").value.trim()); });
     $("home-input").addEventListener("change", function () {
@@ -633,6 +741,116 @@
     });
   }
 
+  // ---------------------------------------------------------------- accounts
+  // Optional. With a Supabase project in the config, people can sign in by email and their saves,
+  // artists and home follow them between devices. Without one, everything stays in the browser.
+
+  var account = (function () {
+    var SB_JS = "https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.120.0/dist/umd/supabase.js";
+    var SB_SRI = "sha384-52qrr4g2otI6DO3GY9aVkrMvpcIQmZsUFXzMF3SqV/x7cWDxfdXmNBaNj1lio1MV";
+    var sb = null, user = null, timer = null, quiet = false, email = "", deleting = false;
+
+    function status(t) { $("account-status").textContent = t || ""; }
+    function show() {
+      $("signed-out").hidden = !!user; $("signed-in").hidden = !user;
+      if (user) $("signed-in-as").textContent = "Signed in as " + user.email + ". Your saves, home and artists are kept in your account.";
+      $("profile-where").textContent = user ? "Kept in your account and on this device." : "Saved on this device only.";
+      $("delete-account").textContent = "Delete my account"; deleting = false;
+    }
+    function push() {
+      if (!sb || !user) return;
+      sb.from("user_data").upsert({ user_id: user.id, saved: state.saved, likes: state.likes, profile: state.profile, updated_at: new Date().toISOString() })
+        .then(function (r) { if (r.error) status("Couldn't reach your account. Your changes are kept on this device for now."); });
+    }
+    function changed() { if (!user || quiet) return; clearTimeout(timer); timer = setTimeout(push, 800); }
+    function apply(saved, likes, profile) {
+      quiet = true;
+      state.saved = { artists: saved.artists || {}, venues: saved.venues || {} }; save("saved", state.saved);
+      state.likes = likes; save("likes", state.likes);
+      if (profile) { state.profile = profile; save("profile", state.profile); }
+      quiet = false;
+      renderLikes(); renderProfile(); render();
+    }
+    // First sign-in on this device: keep what's here and what's in the account.
+    // After that, the account is the record, so a removal on one device sticks everywhere.
+    function sync(firstHere) {
+      sb.from("user_data").select("saved, likes, profile").maybeSingle().then(function (r) {
+        if (r.error) { status("Couldn't load your account. Showing what's saved on this device."); return; }
+        var remote = r.data;
+        if (!remote) { push(); return; }
+        if (!firstHere) { apply(remote.saved || {}, remote.likes || [], remote.profile && remote.profile.modes ? remote.profile : null); return; }
+        var saved = { artists: Object.assign({}, (remote.saved || {}).artists, state.saved.artists),
+                      venues: Object.assign({}, (remote.saved || {}).venues, state.saved.venues) };
+        var likes = (remote.likes || []).slice(), have = likes.map(function (l) { return l.key; });
+        state.likes.forEach(function (l) { if (have.indexOf(l.key) < 0) likes.push(l); });
+        var profile = remote.profile && remote.profile.place ? remote.profile : state.profile;
+        apply(saved, likes, profile);
+        push();
+      });
+    }
+    function signedIn(u) {
+      if (user && user.id === u.id) return;
+      user = u; show();
+      var firstHere = load("account", null) !== u.id;
+      save("account", u.id);
+      setTimeout(function () { sync(firstHere); }, 0);  // not inside the auth callback
+    }
+    function init(cfg) {
+      if (!cfg || !cfg.url || !cfg.key) return;
+      var tag = document.createElement("script");
+      tag.src = SB_JS; tag.integrity = SB_SRI; tag.crossOrigin = "anonymous";
+      tag.onload = function () {
+        sb = window.supabase.createClient(cfg.url, cfg.key, {
+          auth: { flowType: "implicit", detectSessionInUrl: true, persistSession: true, storageKey: "undercard-auth" }
+        });
+        $("account").hidden = false; show();
+        var fromLink = /access_token=|error_description=/.test(location.hash);
+        if (/error_description=/.test(location.hash)) {
+          $("saved").open = true;
+          status("That sign-in link has expired or was already used. Ask for a new one below.");
+        }
+        sb.auth.onAuthStateChange(function (event, session) {
+          if (session && session.user) {
+            signedIn(session.user);
+            if (fromLink || event === "SIGNED_IN" && $("code-form").hidden === false) { $("saved").open = true; status("You're signed in."); $("code-form").hidden = true; }
+          } else if (event === "SIGNED_OUT") { user = null; show(); }
+        });
+      };
+      tag.onerror = function () { /* accounts unavailable; the page works without them */ };
+      document.head.appendChild(tag);
+    }
+    function sendLink(addr) {
+      email = addr;
+      status("Sending…");
+      sb.auth.signInWithOtp({ email: addr, options: { emailRedirectTo: location.origin + location.pathname } }).then(function (r) {
+        if (r.error) {
+          status(/rate|limit|seconds/i.test(r.error.message) ? "Too many sign-in emails have gone out. Wait a few minutes and try again." : "Couldn't send the email. Check the address and try again.");
+          return;
+        }
+        $("code-form").hidden = false;
+        status("Check your email for a link from Undercard. Open it on this device, or type the code from the email here.");
+      });
+    }
+    function useCode(code) {
+      status("Checking…");
+      sb.auth.verifyOtp({ email: email, token: code, type: "email" }).then(function (r) {
+        if (r.error) { status("That code didn't work. It may have expired: ask for a new email."); return; }
+        $("code-form").hidden = true; $("code-input").value = ""; status("You're signed in.");
+      });
+    }
+    function signOut() { sb.auth.signOut().then(function () { user = null; show(); status("Signed out. Your saves stay on this device."); }); }
+    function remove() {
+      if (!deleting) { deleting = true; $("delete-account").textContent = "Tap again to delete your account and everything in it"; return; }
+      status("Deleting…");
+      sb.rpc("delete_my_account").then(function (r) {
+        if (r.error) { status("Couldn't delete your account. Try again later."); show(); return; }
+        try { localStorage.removeItem(KEY + "account"); } catch (e) {}
+        sb.auth.signOut({ scope: "local" }).then(function () { user = null; show(); status("Your account and everything in it are deleted. Your saves are still on this device."); });
+      });
+    }
+    return { init: init, changed: changed, sendLink: sendLink, useCode: useCode, signOut: signOut, remove: remove };
+  })();
+
   function start() {
     wire();
     setPressed("area", state.area); setPressed("size", state.size);
@@ -643,6 +861,7 @@
       return r.json();
     }).then(function (d) {
       data = d;
+      account.init(d.accounts);
       if (d.sample) {
         var n = $("notice");
         n.innerHTML = "<b>These gigs are made up.</b> Undercard is waiting to connect to the real listings, so you can try everything, but don't go looking for these acts.";
@@ -651,6 +870,7 @@
       // Open on tonight, or the first window that has a gig in it.
       ["tonight", "week", "month"].some(function (w) { state.when = w; return baseFiltered().length > 0; });
       setPressed("when", state.when);
+      showRange();
       initMap(); renderSources(); renderStations(); render(); fitArea();
     }).catch(function () {
       $("count").textContent = "Couldn't load the gigs. Check your connection and refresh the page.";

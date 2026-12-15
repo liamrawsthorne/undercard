@@ -85,5 +85,9 @@
     "royal highland centre",
     "sec centre",
     "usher hall"
-  ]
+  ],
+  "accounts": {
+    "supabase_url": "",
+    "supabase_key": ""
+  }
 }

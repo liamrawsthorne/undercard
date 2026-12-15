@@ -11,7 +11,8 @@ Grassroots venues sold 38.7% of the capacity at their ticketed shows in 2025. Gi
 - **Matching your taste:** add artists you like, and the site highlights acts that Deezer lists as similar. The lookups run in your browser, and your list stays there.
 - **A preview before you buy:** a 30-second clip from Deezer, fetched when you press play.
 - **A profile for getting there and back:** save your postcode or town, how you get about (on foot, bike, train, bus, car or taxi) and your station. Each gig then shows the best way there and back, with routes that open in Google Maps. The profile stays in the browser; only the postcode or town is sent to postcodes.io, and only a location rounded to about 100 metres is kept.
-- **Filters:** tonight, this week or all dates (up to three months ahead); small, rising or everything; price; within a 20-minute walk.
+- **Filters:** tonight, this week, all dates (up to three months ahead) or dates you pick; small, rising or everything; price; within a 20-minute walk; only your saved artists and venues.
+- **Saves and accounts:** save artists and venues from any gig. Sign in by email to keep them on every device.
 
 ## How it runs
 
@@ -33,7 +34,20 @@ To add a venue, add an entry to `venue_sites` with its listings page, postcode a
    - `SKIDDLE_API_KEY`: free from [skiddle.com/api](https://www.skiddle.com/api/). Skiddle's API is for non-commercial use.
    - The code can also read Ticketmaster (`TICKETMASTER_API_KEY`), but Ticketmaster only gives keys to businesses.
 3. **Labels:** Issues > Labels: create `approved` and `gig`.
-4. Run the workflow from the Actions tab, or push to `main`.
+4. **Accounts (optional):** see below. Without them, saves stay in each browser.
+5. Run the workflow from the Actions tab, or push to `main`.
+
+## Accounts
+
+People can save artists and venues without an account; signing in by email keeps their saves, the artists they listen to and their travel profile on all their devices. Accounts use [Supabase](https://supabase.com) (free plan).
+
+1. Create a Supabase project, in the London region.
+2. SQL editor: run `supabase/schema.sql`. It creates one table with row-level security, so each person can only read and change their own row, and a function that lets people delete their account.
+3. Authentication > URL configuration: set the Site URL and add a redirect URL, both `https://liamrawsthorne.github.io/undercard/`.
+4. Authentication > Email templates: add the one-time code to the "Magic link" and "Confirm signup" emails, so people can type it in if the link opens in a different browser:
+   `<p>Or type this code on the Undercard page: <strong>{{ .Token }}</strong></p>`
+5. Project settings > API keys: copy the project URL and the publishable key into `accounts` in `deploy/config.json`. Both are meant to be public; row-level security does the protecting. Never use the secret (service role) key here.
+6. For anyone outside your Supabase team to get sign-in emails, set up custom SMTP (Authentication > SMTP), for example with a sender on your own domain. Supabase's built-in email only reaches your team, a couple of times an hour.
 
 ## Run it locally
 

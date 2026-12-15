@@ -229,6 +229,7 @@ def assemble(config, gigs, venue_items, cache, stations, status, now, sample=Fal
         "sample": sample,
         "repo": config.get("repo"),
         "days_ahead": config["days_ahead"],
+        "accounts": accounts_config(config),
         "areas": [{k: a[k] for k in ("id", "name", "lat", "lon")} for a in config["areas"]],
         "sizes": config["sizes"],
         "sources": status,
@@ -238,6 +239,15 @@ def assemble(config, gigs, venue_items, cache, stations, status, now, sample=Fal
         "gigs": gigs,
         "stations": sorted([s[0], s[1], round(s[2], 4), round(s[3], 4)] for s in stations),
     }
+
+
+def accounts_config(config):
+    """The Supabase project's URL and publishable key. Both are public by design: what each
+    signed-in person can read or change is limited by the row-level security in supabase/schema.sql."""
+    acc = config.get("accounts") or {}
+    if acc.get("supabase_url") and acc.get("supabase_key"):
+        return {"url": acc["supabase_url"], "key": acc["supabase_key"]}
+    return None
 
 
 def publish(data, out, web):
