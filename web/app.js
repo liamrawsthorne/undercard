@@ -824,7 +824,10 @@
       status("Sending…");
       sb.auth.signInWithOtp({ email: addr, options: { emailRedirectTo: location.origin + location.pathname } }).then(function (r) {
         if (r.error) {
-          status(/rate|limit|seconds/i.test(r.error.message) ? "Too many sign-in emails have gone out. Wait a few minutes and try again." : "Couldn't send the email. Check the address and try again.");
+          var m = r.error.message || "";
+          status(/not authori[sz]ed/i.test(m) ? "Sign-in isn't open to everyone yet. Your saves still work on this device."
+               : /rate|limit|seconds/i.test(m) ? "Too many sign-in emails have gone out. Wait a few minutes and try again."
+               : "Couldn't send the email. Check the address and try again.");
           return;
         }
         $("code-form").hidden = false;
