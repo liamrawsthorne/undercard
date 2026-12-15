@@ -382,8 +382,8 @@
   function fitArea() {
     var pts = [];
     baseFiltered().forEach(function (g) { var v = data.venues[g.venue]; pts.push([v.lat, v.lon]); });
-    if (pts.length > 1) { map.fitBounds(pts, { padding: [36, 36], maxZoom: 15 }); return; }
-    if (pts.length === 1) { map.setView(pts[0], 15); return; }
+    if (pts.length > 1) { map.fitBounds(pts, { padding: [36, 36], maxZoom: 14 }); return; }
+    if (pts.length === 1) { map.setView(pts[0], 14); return; }
     var areas = data.areas.filter(function (a) { return state.area === "all" || a.id === state.area; });
     if (areas.length === 1) map.setView([areas[0].lat, areas[0].lon], 13);
     else map.fitBounds(areas.map(function (a) { return [a.lat, a.lon]; }), { padding: [40, 40] });
