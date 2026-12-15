@@ -243,7 +243,7 @@ def fetch_all(config, state, today, log=print):
     """Every configured venue site; one failing doesn't stop the others."""
     gigs, problems = [], []
     last_good = state.setdefault("last_good", {})
-    for site in config.get("venue_sites") or []:
+    for site in [s for s in config.get("venue_sites") or [] if s.get("enabled", True)]:
         try:
             got = fetch_site(site, state, today, log=log)
             last_good[site["id"]] = {"checked": datetime.now(timezone.utc).isoformat(), "gigs": got}

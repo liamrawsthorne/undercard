@@ -83,7 +83,15 @@ def get_json(url, params=None, headers=None, tries=3, timeout=40, data=None):
         req = urllib.request.Request(url, headers=hdrs, data=body)
         try:
             with urllib.request.urlopen(req, timeout=timeout) as resp:
-                return json.loads(resp.read().decode("utf-8"))
+                text = resp.read().decode("utf-8", "replace")
+            try:
+                return json.loads(text)
+            except json.JSONDecodeError:
+                if attempt < tries - 1:
+                    time.sleep(5 * (attempt + 1))
+                    continue
+                title = re.search(r"<title[^>]*>(.*?)</title>", text, re.S | re.I)
+                raise FetchError(f"not JSON ({len(text)} bytes" + (f", page title {title.group(1).strip()[:60]!r})" if title else ")")) from None
         except urllib.error.HTTPError as exc:
             if exc.code in (429, 500, 502, 503, 504) and attempt < tries - 1:
                 time.sleep(3 * (attempt + 1))
@@ -94,8 +102,6 @@ def get_json(url, params=None, headers=None, tries=3, timeout=40, data=None):
                 time.sleep(3 * (attempt + 1))
                 continue
             raise FetchError(type(exc).__name__) from None
-        except json.JSONDecodeError:
-            raise FetchError("not JSON") from None
     raise FetchError("gave up")
 
 

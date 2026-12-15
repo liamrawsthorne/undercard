@@ -47,7 +47,9 @@
       "address": "421 Sauchiehall Street",
       "url": "https://www.nicensleazy.com/events",
       "include": "\\bgig\\b",
-      "strip": "^(?:basement|upstairs|downstairs|main room)?\\s*gig\\s*[-:]\\s*"
+      "strip": "^(?:basement|upstairs|downstairs|main room)?\\s*gig\\s*[-:]\\s*",
+      "enabled": false,
+      "note": "Shows a bot check to GitHub's servers, so it's left off. Skiddle lists its gigs."
     },
     {
       "id": "mash-house",
@@ -57,7 +59,9 @@
       "postcode": "EH1 1JG",
       "address": "37 Guthrie Street",
       "url": "https://themashhouse.co.uk/",
-      "latest_start": "21:30"
+      "latest_start": "21:30",
+      "enabled": false,
+      "note": "Shows a bot check to GitHub's servers, so it's left off. Skiddle lists its gigs."
     }
   ],
   "big_venues": [

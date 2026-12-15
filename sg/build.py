@@ -155,7 +155,10 @@ def run(config, state, out, web, env=os.environ, now=None, log=print):
         got = [g for g in got if g["date"] <= last_day]
         raw = got + raw  # first, so the venue's own name for itself wins
         status["venue"] = {"state": "ok" if got or not problems else "failed", "gigs": len(got),
-                           "sites": len(config["venue_sites"]), "problems": problems}
+                           "sites": len([s for s in config["venue_sites"] if s.get("enabled", True)]),
+                           "problems": problems}
+    raw = [g for g in raw if not sources.not_a_gig(g.get("title"), named_acts=bool(g.get("performers")) and
+                                                   norm(g["performers"][0]) != norm(g.get("title")))]
     venues = places.Venues()
     for g in raw:
         venues.add(g["venue"], g["area"])

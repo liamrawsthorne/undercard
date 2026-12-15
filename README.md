@@ -24,7 +24,7 @@ A GitHub Actions workflow (`.github/workflows/update.yml`) runs every three hour
 
 If no real gigs come in at all, it builds the site from made-up sample gigs and says so on the page.
 
-To add a venue, add an entry to `venue_sites` with its listings page, postcode and area. Check its robots.txt and terms first. Optional settings: `include` / `exclude` (title patterns), `strip` (a title prefix to remove), `latest_start` (drops late club nights), and `follow_list` (open each event page when the listings page only links to them).
+To add a venue, add an entry to `venue_sites` with its listings page, postcode and area. Check its robots.txt and terms first, and leave it off (`"enabled": false`) if the site shows a bot check to GitHub's servers. Optional settings: `include` / `exclude` (title patterns), `strip` (a title prefix to remove), `latest_start` (drops late club nights), and `follow_list` (open each event page when the listings page only links to them).
 
 ## Setup
 
@@ -49,4 +49,4 @@ Python 3.9+ standard library only. The site is plain HTML, CSS and JavaScript wi
 
 ## Data and credits
 
-Gig listings from The Hug and Pint, Nice N Sleazy and The Mash House's own websites, and Skiddle. Act sizes, similar artists and previews from Deezer. Map data and stations © OpenStreetMap contributors. Postcodes from postcodes.io. Train times link to Realtime Trains.
+Gig listings from venues' own websites (The Hug and Pint) and Skiddle. Act sizes, similar artists and previews from Deezer. Map data and stations © OpenStreetMap contributors. Postcodes from postcodes.io. Train times link to Realtime Trains.
