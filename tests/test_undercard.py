@@ -295,5 +295,21 @@ class AccountsConfigTests(unittest.TestCase):
                          {"url": "https://x.supabase.co", "key": "sb_publishable_x"})
 
 
+class CoverageTests(unittest.TestCase):
+    def test_overlapping_areas_list_a_gig_once(self):
+        a = {"source": "skiddle", "source_id": "123", "title": "X"}
+        b = {"source": "skiddle", "source_id": "123", "title": "X"}
+        c = {"source": "venue", "source_id": "123", "title": "X"}
+        self.assertEqual(len(build.unique_listings([a, b, c])), 2)
+
+    def test_config_covers_scotland(self):
+        config = CONFIG
+        ids = {a["id"] for a in config["areas"]}
+        self.assertTrue({"glasgow", "edinburgh", "aberdeen", "inverness", "shetland"} <= ids)
+        for town, lat, lon in [("Fort William", 56.82, -5.11), ("Kirkwall", 58.98, -2.96), ("Stranraer", 54.90, -5.02),
+                               ("Wick", 58.44, -3.09), ("Oban", 56.41, -5.47), ("Peebles", 55.65, -3.19)]:
+            self.assertIsNotNone(sources.nearest_area(lat, lon, config["areas"]), town)
+
+
 if __name__ == "__main__":
     unittest.main()

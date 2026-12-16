@@ -64,7 +64,7 @@ def performers_from_title(title):
     text = NOISE.sub(" ", title)
     text = re.sub(r"\s+(?:@|live at|live @|at the|headlin\w*)\s.*$|\s+headlin\w*\s*$", "", text, flags=re.I)
     text = re.sub(r"\s+(?:with\s+)?(?:special\s+)?guests?!?\s*$", "", text, flags=re.I)
-    text = re.sub(r"\b(?:sold out|live in (?:glasgow|edinburgh)|live)\s*$", "", text, flags=re.I)
+    text = re.sub(r"\b(?:sold out|live in [a-z]+(?: [a-z]+)?|live)\s*$", "", text, flags=re.I)
     text = TOUR.sub("", text).strip(" -:|")
     parts = [p.strip(" ,-:") for p in SPLITTERS.split(text)]
     out = []

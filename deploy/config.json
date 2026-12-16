@@ -8,14 +8,126 @@
       "name": "Glasgow",
       "lat": 55.8609,
       "lon": -4.2514,
-      "radius_miles": 6
+      "radius_miles": 20
     },
     {
       "id": "edinburgh",
       "name": "Edinburgh",
       "lat": 55.9533,
       "lon": -3.1883,
-      "radius_miles": 6
+      "radius_miles": 20
+    },
+    {
+      "id": "stirling",
+      "name": "Stirling and Falkirk",
+      "lat": 56.1165,
+      "lon": -3.9369,
+      "radius_miles": 15
+    },
+    {
+      "id": "perth",
+      "name": "Perth and Perthshire",
+      "lat": 56.395,
+      "lon": -3.4308,
+      "radius_miles": 25
+    },
+    {
+      "id": "dundee",
+      "name": "Dundee, Angus and Fife",
+      "lat": 56.462,
+      "lon": -2.9707,
+      "radius_miles": 25
+    },
+    {
+      "id": "aberdeen",
+      "name": "Aberdeen and Aberdeenshire",
+      "lat": 57.1497,
+      "lon": -2.0943,
+      "radius_miles": 35
+    },
+    {
+      "id": "inverness",
+      "name": "Inverness and the Highlands",
+      "lat": 57.4778,
+      "lon": -4.2247,
+      "radius_miles": 40
+    },
+    {
+      "id": "moray",
+      "name": "Moray",
+      "lat": 57.6498,
+      "lon": -3.3168,
+      "radius_miles": 25
+    },
+    {
+      "id": "ayrshire",
+      "name": "Ayrshire",
+      "lat": 55.4586,
+      "lon": -4.6292,
+      "radius_miles": 25
+    },
+    {
+      "id": "dumfries",
+      "name": "Dumfries and Galloway",
+      "lat": 55.0707,
+      "lon": -3.6051,
+      "radius_miles": 45
+    },
+    {
+      "id": "borders",
+      "name": "The Borders",
+      "lat": 55.6136,
+      "lon": -2.8067,
+      "radius_miles": 30
+    },
+    {
+      "id": "argyll",
+      "name": "Argyll and Oban",
+      "lat": 56.415,
+      "lon": -5.471,
+      "radius_miles": 40
+    },
+    {
+      "id": "lochaber",
+      "name": "Fort William and Lochaber",
+      "lat": 56.8198,
+      "lon": -5.1052,
+      "radius_miles": 35
+    },
+    {
+      "id": "skye",
+      "name": "Skye and Lochalsh",
+      "lat": 57.4129,
+      "lon": -6.196,
+      "radius_miles": 45
+    },
+    {
+      "id": "western-isles",
+      "name": "Western Isles",
+      "lat": 58.209,
+      "lon": -6.387,
+      "radius_miles": 60
+    },
+    {
+      "id": "caithness",
+      "name": "Caithness and Sutherland",
+      "lat": 58.593,
+      "lon": -3.522,
+      "radius_miles": 40
+    },
+    {
+      "id": "orkney",
+      "name": "Orkney",
+      "lat": 58.981,
+      "lon": -2.96,
+      "radius_miles": 30
+    },
+    {
+      "id": "shetland",
+      "name": "Shetland",
+      "lat": 60.155,
+      "lon": -1.145,
+      "radius_miles": 40
     }
   ],
   "sizes": {
@@ -23,7 +135,7 @@
     "rising_max_fans": 100000,
     "big_min_price": 60
   },
-  "deezer_budget": 700,
+  "deezer_budget": 1500,
   "approved_label": "approved",
   "venue_sites": [
     {
@@ -89,5 +201,18 @@
   "accounts": {
     "supabase_url": "https://worgigngkisfsmyktccs.supabase.co",
     "supabase_key": "sb_publishable_mPjbKEfYMaKEnqvP31v9Cg_QwW838hF"
+  },
+  "coverage": {
+    "name": "Scotland",
+    "bounds": [
+      [
+        54.63,
+        -7.6
+      ],
+      [
+        60.86,
+        -0.73
+      ]
+    ]
   }
 }

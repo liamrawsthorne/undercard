@@ -12,7 +12,7 @@
   </script>
   <meta name="theme-color" content="#12142a">
   <title>Undercard: small gigs near you tonight</title>
-  <meta name="description" content="Small gigs in Glasgow and Edinburgh on a map, matched to the music you like, with how to get there and home.">
+  <meta name="description" content="Small gigs across Scotland on a map: near you or anywhere, matched to the music you like, with how to get there and home.">
   <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%2312142a'/%3E%3Cpath d='M7 10h18v4a2 2 0 0 0 0 4v4H7v-4a2 2 0 0 0 0-4z' fill='%23ff3b7a'/%3E%3C/svg%3E">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -28,14 +28,33 @@
       <svg class="brand-mark" viewBox="0 0 32 32" aria-hidden="true"><path d="M5 9h22v5a2.5 2.5 0 0 0 0 5v5H5v-5a2.5 2.5 0 0 0 0-5z"/></svg>
       <span>Undercard</span>
     </a>
-    <div class="areas" role="group" aria-label="City">
-      <button type="button" data-area="all" aria-pressed="true">Both</button>
-      <button type="button" data-area="glasgow" aria-pressed="false">Glasgow</button>
-      <button type="button" data-area="edinburgh" aria-pressed="false">Edinburgh</button>
+    <div class="where" id="where">
+      <button type="button" class="where-btn" id="where-btn" aria-expanded="false" aria-controls="where-box">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2a7 7 0 0 0-7 7c0 5 7 13 7 13s7-8 7-13a7 7 0 0 0-7-7zm0 9.5A2.5 2.5 0 1 1 12 6.5a2.5 2.5 0 0 1 0 5z"/></svg>
+        <span class="visually-hidden">Gigs near: </span><span id="where-label">Anywhere in Scotland</span>
+      </button>
+      <div class="radius" id="radius-wrap" hidden>
+        <label for="radius" id="radius-label">within 10 miles</label>
+        <input type="range" id="radius" min="0" max="8" step="1" value="4">
+      </div>
+      <div class="where-box" id="where-box" hidden>
+        <form id="where-form" class="like-form" autocomplete="off">
+          <label for="where-input" class="visually-hidden">Town, city or postcode</label>
+          <input id="where-input" placeholder="Town, city or postcode">
+          <button type="submit">Go</button>
+        </form>
+        <div class="where-quick" role="group" aria-label="Quick picks">
+          <button type="button" class="chip" data-near="me">Near me</button>
+          <button type="button" class="chip" data-near="home" id="near-home" hidden>Home</button>
+          <span id="near-cities"></span>
+          <button type="button" class="chip" data-near="anywhere">Anywhere in Scotland</button>
+        </div>
+        <p class="like-status" id="where-status" role="status"></p>
+      </div>
     </div>
     <div class="top-links">
       <a href="#profile" id="you-link" class="you-link" aria-label="Your trips" title="Where you're coming from">
-        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2a7 7 0 0 0-7 7c0 5 7 13 7 13s7-8 7-13a7 7 0 0 0-7-7zm0 9.5A2.5 2.5 0 1 1 12 6.5a2.5 2.5 0 0 1 0 5z"/></svg>
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3 2.5 11h2.8v9h5.2v-6h3v6h5.2v-9h2.8z"/></svg>
         <span id="you-label">Add home</span>
       </a>
       <a href="about.html">About</a>
@@ -76,10 +95,6 @@
           <button type="button" data-price="any" aria-pressed="true">Any price</button>
           <button type="button" data-price="15" aria-pressed="false">Under £15</button>
           <button type="button" data-price="free" aria-pressed="false">Free</button>
-        </div>
-        <div class="seg" role="group" aria-label="Distance" id="dist-group" hidden>
-          <button type="button" data-dist="any" aria-pressed="true">Any distance</button>
-          <button type="button" data-dist="20" aria-pressed="false">20 min walk</button>
         </div>
       </div>
 

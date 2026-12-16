@@ -83,6 +83,18 @@ def fetch_added(config, venues, env=os.environ, log=print):
 
 # ---------------------------------------------------------------- merging
 
+def unique_listings(raw):
+    """Overlapping search circles return the same listing more than once."""
+    seen, unique = set(), []
+    for g in raw:
+        key = (g["source"], g.get("source_id"))
+        if g.get("source_id") and key in seen:
+            continue
+        seen.add(key)
+        unique.append(g)
+    return unique
+
+
 def _same_gig(m, acts, title):
     """"Amadeus" and "Amadeus Headline live at Nice N Sleazys" on one night at one venue."""
     if {norm(a) for a in m["acts"]} & {norm(a) for a in acts}:
@@ -157,6 +169,7 @@ def run(config, state, out, web, env=os.environ, now=None, log=print):
         status["venue"] = {"state": "ok" if got or not problems else "failed", "gigs": len(got),
                            "sites": len([s for s in config["venue_sites"] if s.get("enabled", True)]),
                            "problems": problems}
+    raw = unique_listings(raw)
     raw = [g for g in raw if not sources.not_a_gig(g.get("title"), named_acts=bool(g.get("performers")) and
                                                    norm(g["performers"][0]) != norm(g.get("title")))]
     venues = places.Venues()
@@ -231,6 +244,7 @@ def assemble(config, gigs, venue_items, cache, stations, status, now, sample=Fal
         "days_ahead": config["days_ahead"],
         "accounts": accounts_config(config),
         "areas": [{k: a[k] for k in ("id", "name", "lat", "lon")} for a in config["areas"]],
+        "coverage": config.get("coverage") or {"name": "Glasgow and Edinburgh", "bounds": None},
         "sizes": config["sizes"],
         "sources": status,
         "listed_in": {str(k): v for k, v in sorted(counts.items())},

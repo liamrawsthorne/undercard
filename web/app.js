@@ -3,13 +3,17 @@
   "use strict";
 
   var KEY = "undercard-";
-  var data = null, map = null, markers = null, youMarker = null, tiles = null;
+  var data = null, map = null, markers = null, nearLayer = null, nearDot = null, tiles = null;
+  // Where gigs are shown from: a town or postcode, a city, home, or near me; null means anywhere.
+  var CITIES = [["Glasgow", 55.8609, -4.2514], ["Edinburgh", 55.9533, -3.1883], ["Aberdeen", 57.1497, -2.0943],
+                ["Dundee", 56.4620, -2.9707], ["Inverness", 57.4778, -4.2247], ["Stirling", 56.1165, -3.9369], ["Perth", 56.3950, -3.4308]];
+  var RADII = [1, 2, 3, 5, 10, 15, 25, 40, 60];
   var state = {
-    area: load("area", "all"),
+    near: loadNear(),
+    radius: load("radius", 10),
     when: "tonight",
     size: load("size", "small"),
     price: "any",
-    dist: "any",
     venue: null,
     likes: load("likes", []),
     profile: loadProfile(),
@@ -29,6 +33,15 @@
     if (oldHome && !p.station) p.station = oldHome;
     if (!p.modes) p.modes = ["walk", "train", "bus"];
     return p;
+  }
+  function loadNear() {
+    var n = load("near", "unset");
+    if (n !== "unset") return n;
+    var old = load("area", null);  // the first version had a Glasgow / Edinburgh switch
+    var city = CITIES.filter(function (c) { return old && c[0].toLowerCase() === old; })[0];
+    if (city) return { kind: "city", label: city[0], lat: city[1], lon: city[2] };
+    var p = load("profile", null);
+    return p && p.place ? { kind: "home" } : null;
   }
   function loadSaved() {
     var s = load("saved", null) || {};
@@ -79,6 +92,13 @@
     return 2 * r * Math.asin(Math.sqrt(h));
   }
   function walkMin(k) { return Math.max(1, Math.round(k * 1.25 / 5 * 60)); }
+  function nearPoint() {
+    var n = state.near; if (!n) return null;
+    if (n.kind === "home") { var p = state.profile.place; return p ? { lat: p.lat, lon: p.lon, label: "home" } : null; }
+    return n;
+  }
+  function milesTo(v) { var c = nearPoint(); return c ? km(c.lat, c.lon, v.lat, v.lon) / 1.609 : null; }
+  function fmtMiles(m) { return (m < 10 ? Math.max(0.1, Math.round(m * 10) / 10) : Math.round(m)) + " mi"; }
   function walkFromYou(v) { return state.pos ? walkMin(km(state.pos.lat, state.pos.lon, v.lat, v.lon)) : null; }
 
   // ---------------------------------------------------------------- taste
@@ -221,10 +241,9 @@
     return data.gigs.filter(function (g) {
       var v = data.venues[g.venue];
       if (!v) return false;
-      if (state.area !== "all" && v.area !== state.area) return false;
+      if (state.near) { var mi = milesTo(v); if (mi !== null && mi > state.radius) return false; }
       if (!whenOk(g, today) || !sizeOk(g) || !priceOk(g)) return false;
       if (state.savedOnly && !isSaved(g)) return false;
-      if (state.dist !== "any" && state.pos && walkFromYou(v) > +state.dist) return false;
       return true;
     });
   }
@@ -350,7 +369,7 @@
       return '<button type="button" class="btn btn-play" data-deezer="' + esc(a.deezer) + '" data-name="' + esc(a.name) + '">' +
         '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5v14l11-7z"/></svg><span>Listen to ' + esc(a.name) + '</span></button>';
     }).join("");
-    var cost = g.price_min == null ? "" : price(g);
+    var cost = g.price_min == null ? "" : price(g), away = milesTo(v);
     var about = (g.size === "unknown" ? "Not on Deezer yet, so too new to size" : sizeLabel(g) + (/fans/.test(sizeLabel(g)) ? " on Deezer" : "")) +
       (g.genres && g.genres.length ? ". " + g.genres.slice(0, 2).join(", ") : "") + ".";
     var more = "more-" + g.id;
@@ -368,7 +387,7 @@
           (match ? '<span class="match">' + esc(match.text) + '</span>' : "") +
           '<span class="headliner">' + (isSaved(g) ? STAR.replace('aria-hidden="true"', 'role="img" aria-label="Saved"') : "") + esc(head.name) + '</span>' +
           (rest.length ? '<span class="with">with ' + esc(rest.map(function (a) { return a.name; }).join(", ")) + '</span>' : "") +
-          '<span class="where"><span class="venue-name">' + esc(v.name) + '</span>' + (cost ? '<span class="cost">' + esc(cost) + '</span>' : "") + '</span>' +
+          '<span class="where"><span class="venue-name">' + esc(v.name) + '</span>' + (away !== null ? '<span class="cost">' + esc(fmtMiles(away)) + '</span>' : "") + (cost ? '<span class="cost">' + esc(cost) + '</span>' : "") + '</span>' +
         '</span>' +
       '</button></h3>' +
       play +
@@ -398,16 +417,23 @@
       list.sort(function (a, b) { return (b.m - a.m) || ((a.g.time || "99") < (b.g.time || "99") ? -1 : 1); });
       html += '<section class="day"><h2>' + esc(dayLabel(d, today)) + '</h2>' + list.map(function (x) { return card(x.g, liked); }).join("") + '</section>';
     });
-    var where = { all: "Glasgow and Edinburgh", glasgow: "Glasgow", edinburgh: "Edinburgh" }[state.area];
+    var c = nearPoint();
+    var where = c ? "within " + state.radius + " mile" + (state.radius === 1 ? "" : "s") + " of " + (state.near.kind === "me" ? "you" : state.near.kind === "home" ? "home" : c.label)
+                  : "in " + ((data.coverage && data.coverage.name) || "Scotland");
     var whenText = { tonight: "tonight", week: "this week", month: "coming up", range: rangeText() }[state.when];
     var kind = { small: "small gigs", rising: "small and rising gigs", all: "gigs" }[state.size];
     if (state.savedOnly) kind = kind.replace(/gigs$/, "gigs by your saved artists and venues");
     var n = shown.length;
-    var countText = n ? n + " " + (n === 1 ? kind.replace(/gigs$/, "gig") : kind) + " " + whenText + (state.venue ? " at " + data.venues[state.venue].name : " in " + where) + "."
+    var countText = n ? n + " " + (n === 1 ? kind.replace(/gigs$/, "gig") : kind) + " " + whenText + (state.venue ? " at " + data.venues[state.venue].name : " " + where) + "."
                       : "No " + kind + " " + whenText + " with these filters.";
     if (state.likes.length) countText += forYou ? " " + forYou + " sound" + (forYou === 1 ? "s" : "") + " like what you listen to." : " None sound like your artists yet.";
     $("count").textContent = countText;
-    $("list").innerHTML = html || '<p class="empty">Try <button type="button" class="link" data-widen="1">all dates</button> or <button type="button" class="link" data-widen="size">bigger acts</button>.</p>';
+    var wider = state.near ? RADII.filter(function (r) { return r > state.radius; })[state.radius < 10 ? 1 : 0] : null;
+    var tries = [];
+    if (wider) tries.push('<button type="button" class="link" data-widen="radius" data-to="' + wider + '">' + wider + ' miles</button>');
+    if (state.when !== "month") tries.push('<button type="button" class="link" data-widen="1">all dates</button>');
+    if (state.size !== "all") tries.push('<button type="button" class="link" data-widen="size">bigger acts</button>');
+    $("list").innerHTML = html || (tries.length ? '<p class="empty">Try ' + tries.slice(0, -1).join(", ") + (tries.length > 1 ? " or " : "") + tries[tries.length - 1] + '.</p>' : "");
     renderSaved();
   }
   function shortDate(iso) {
@@ -483,13 +509,12 @@
   }
   // Zoom to the venues on show; with none, to the chosen city.
   function fitArea() {
+    if (nearLayer) { map.fitBounds(nearLayer.getBounds(), { padding: [12, 12] }); return; }
     var pts = [];
     baseFiltered().forEach(function (g) { var v = data.venues[g.venue]; pts.push([v.lat, v.lon]); });
     if (pts.length > 1) { map.fitBounds(pts, { padding: [36, 36], maxZoom: 14 }); return; }
     if (pts.length === 1) { map.setView(pts[0], 14); return; }
-    var areas = data.areas.filter(function (a) { return state.area === "all" || a.id === state.area; });
-    if (areas.length === 1) map.setView([areas[0].lat, areas[0].lon], 13);
-    else map.fitBounds(areas.map(function (a) { return [a.lat, a.lon]; }), { padding: [40, 40] });
+    if (data.coverage && data.coverage.bounds) map.fitBounds(data.coverage.bounds);
   }
   function renderMap(gigs, liked) {
     markers.clearLayers();
@@ -525,20 +550,53 @@
 
   function locate() {
     var btn = $("locate");
-    if (!navigator.geolocation) { btn.querySelector("span").textContent = "Location not available"; return; }
-    btn.querySelector("span").textContent = "Finding you…";
+    var say = function (t) { btn.querySelector("span").textContent = t === "Near me" || t === "Finding you…" ? t : "Near me"; $("where-status").textContent = t === "Near me" ? "" : t; };
+    if (!navigator.geolocation) { say("Your browser can't share your location. Type a town or postcode instead."); showWhere(true); return; }
+    say("Finding you…");
     navigator.geolocation.getCurrentPosition(function (p) {
       state.pos = { lat: p.coords.latitude, lon: p.coords.longitude };
-      btn.querySelector("span").textContent = "Near me";
-      btn.classList.add("is-on");
-      $("dist-group").hidden = false;
-      if (youMarker) youMarker.remove();
-      youMarker = L.circleMarker([state.pos.lat, state.pos.lon], { radius: 7, weight: 3, color: "#fff", fillColor: "#2b4bff", fillOpacity: 1 }).addTo(map);
-      map.setView([state.pos.lat, state.pos.lon], 14);
-      render();
+      say("Near me");
+      setNear({ kind: "me", label: "you", lat: state.pos.lat, lon: state.pos.lon });
+      $("locate").classList.add("is-on");
     }, function () {
-      btn.querySelector("span").textContent = "Location blocked";
+      say("Location is blocked. Type a town or postcode instead.");
+      showWhere(true);
     }, { enableHighAccuracy: false, timeout: 10000, maximumAge: 300000 });
+  }
+
+  // ---------------------------------------------------------------- where, and how far
+
+  function setNear(n) {
+    state.near = n;
+    if (!n || n.kind !== "me") { save("near", n); $("locate").classList.remove("is-on"); }
+    state.venue = null; $("venue-filter").hidden = true;
+    showWhere(false);
+    updateWhere(); drawNear(); render(); fitArea();
+  }
+  function showWhere(open) {
+    $("where-box").hidden = !open;
+    $("where-btn").setAttribute("aria-expanded", String(open));
+    if (open) $("where-input").focus();
+  }
+  function updateWhere() {
+    var c = nearPoint(), n = state.near, place = state.profile.place;
+    $("where-label").textContent = !c ? "Anywhere in Scotland" : n.kind === "me" ? "Near you" : n.kind === "home" ? "Home, " + place.label.split(",")[0] : c.label;
+    $("radius-wrap").hidden = !c;
+    var i = RADII.indexOf(state.radius); if (i < 0) { i = 4; state.radius = RADII[4]; }
+    $("radius").value = String(i);
+    $("radius-label").textContent = "within " + state.radius + " mile" + (state.radius === 1 ? "" : "s");
+    $("radius").setAttribute("aria-valuetext", state.radius + " miles");
+    $("near-home").hidden = !place;
+    if (place) $("near-home").textContent = "Home, " + place.label.split(",")[0];
+  }
+  function drawNear() {
+    if (!map) return;
+    if (nearLayer) { nearLayer.remove(); nearLayer = null; }
+    if (nearDot) { nearDot.remove(); nearDot = null; }
+    var c = nearPoint(); if (!c) return;
+    var blue = getComputedStyle(document.documentElement).getPropertyValue("--blue").trim() || "#2440e6";
+    nearLayer = L.circle([c.lat, c.lon], { radius: state.radius * 1609.34, color: blue, weight: 1.5, fillColor: blue, fillOpacity: 0.06, interactive: false }).addTo(map);
+    nearDot = L.circleMarker([c.lat, c.lon], { radius: 6, weight: 3, color: "#fff", fillColor: blue, fillOpacity: 1, interactive: false }).addTo(map);
   }
 
   // ---------------------------------------------------------------- calendar
@@ -607,7 +665,11 @@
       : "Add your postcode or town and we'll show the best way to each gig and back.";
     $("you-label").textContent = p.place ? p.place.label.split(",")[0] : "Add home";
   }
-  function saveProfile() { save("profile", state.profile); renderProfile(); render(); }
+  function saveProfile() {
+    save("profile", state.profile); renderProfile();
+    if (data) { updateWhere(); drawNear(); }
+    render();
+  }
 
   // Postcode, postcode district or town, looked up on postcodes.io from the browser.
   function findPlace(text) {
@@ -648,11 +710,17 @@
     document.addEventListener("click", function (e) {
       var b = e.target.closest("button, a");
       if (!b) return;
-      if (b.hasAttribute("data-area")) { state.area = b.dataset.area; save("area", state.area); setPressed("area", state.area); state.venue = null; $("venue-filter").hidden = true; fitArea(); render(); }
-      else if (b.hasAttribute("data-when")) { state.when = b.dataset.when; setPressed("when", state.when); showRange(); render(); if (!state.pos) fitArea(); }
-      else if (b.hasAttribute("data-size")) { state.size = b.dataset.size; save("size", state.size); setPressed("size", state.size); render(); if (!state.pos) fitArea(); }
-      else if (b.hasAttribute("data-price")) { state.price = b.dataset.price; setPressed("price", state.price); render(); if (!state.pos) fitArea(); }
-      else if (b.hasAttribute("data-dist")) { state.dist = b.dataset.dist; setPressed("dist", state.dist); render(); }
+      if (b.id === "where-btn") { showWhere($("where-box").hidden); }
+      else if (b.hasAttribute("data-near")) {
+        var k = b.dataset.near;
+        if (k === "me") locate(); else if (k === "home") setNear({ kind: "home" }); else setNear(null);
+      }
+      else if (b.hasAttribute("data-city")) {
+        var city = CITIES[+b.dataset.city]; setNear({ kind: "city", label: city[0], lat: city[1], lon: city[2] });
+      }
+      else if (b.hasAttribute("data-when")) { state.when = b.dataset.when; setPressed("when", state.when); showRange(); render(); fitArea(); }
+      else if (b.hasAttribute("data-size")) { state.size = b.dataset.size; save("size", state.size); setPressed("size", state.size); render(); fitArea(); }
+      else if (b.hasAttribute("data-price")) { state.price = b.dataset.price; setPressed("price", state.price); render(); fitArea(); }
       else if (b.hasAttribute("data-venue")) { chooseVenue(b.dataset.venue); }
       else if (b.hasAttribute("data-remove")) { state.likes.splice(+b.dataset.remove, 1); save("likes", state.likes); renderLikes(); render(); }
       else if (b.hasAttribute("data-deezer")) { preview(b); }
@@ -664,9 +732,9 @@
         var us = b.dataset.unsave.split(":"), bucket = state.saved[us[0]]; delete bucket[us.slice(1).join(":")];
         save("saved", state.saved); if (!hasSaves()) state.savedOnly = false; render();
       }
-      else if (b.id === "saved-only") { state.savedOnly = !state.savedOnly; render(); if (!state.pos) fitArea(); }
+      else if (b.id === "saved-only") { state.savedOnly = !state.savedOnly; render(); fitArea(); }
       else if (b.id === "weekend") {
-        var w = weekend(ukDate(new Date())); state.from = w[0]; state.to = w[1]; showRange(); render(); if (!state.pos) fitArea();
+        var w = weekend(ukDate(new Date())); state.from = w[0]; state.to = w[1]; showRange(); render(); fitArea();
       }
       else if (b.hasAttribute("data-open")) {
         var id = b.dataset.open, panel = $("more-" + id), now = b.getAttribute("aria-expanded") !== "true";
@@ -674,11 +742,29 @@
         if (now) openGigs[id] = true; else delete openGigs[id];
       }
       else if (b.hasAttribute("data-widen")) {
-        if (b.dataset.widen === "size") { state.size = "all"; setPressed("size", "all"); } else { state.when = "month"; setPressed("when", "month"); showRange(); }
+        if (b.dataset.widen === "size") { state.size = "all"; setPressed("size", "all"); }
+        else if (b.dataset.widen === "radius") { state.radius = +b.dataset.to; save("radius", state.radius); updateWhere(); drawNear(); fitArea(); }
+        else { state.when = "month"; setPressed("when", "month"); showRange(); }
         render();
       }
     });
     $("venue-clear").addEventListener("click", function () { chooseVenue(null); });
+    $("where-form").addEventListener("submit", function (e) {
+      e.preventDefault();
+      var text = $("where-input").value.trim(); if (!text) return;
+      $("where-status").textContent = "Looking up " + text + "…";
+      findPlace(text).then(function (pl) {
+        $("where-input").value = ""; $("where-status").textContent = "";
+        setNear({ kind: "place", label: pl.label.split(",")[0], lat: pl.lat, lon: pl.lon });
+      }).catch(function () { $("where-status").textContent = "Couldn't find " + text + ". Try a town or a full postcode."; });
+    });
+    $("radius").addEventListener("input", function () {
+      state.radius = RADII[+this.value] || 10; save("radius", state.radius);
+      updateWhere(); drawNear(); render();
+    });
+    $("radius").addEventListener("change", function () { fitArea(); });
+    document.addEventListener("keydown", function (e) { if (e.key === "Escape" && !$("where-box").hidden) { showWhere(false); $("where-btn").focus(); } });
+    $("near-cities").innerHTML = CITIES.map(function (c, i) { return '<button type="button" class="chip" data-city="' + i + '">' + esc(c[0]) + '</button>'; }).join("");
     $("email-form").addEventListener("submit", function (e) { e.preventDefault(); var a = $("email-input").value.trim(); if (a) account.sendLink(a); });
     $("code-form").addEventListener("submit", function (e) { e.preventDefault(); var c = $("code-input").value.replace(/\s/g, ""); if (c) account.useCode(c); });
     $("sign-out").addEventListener("click", function () { account.signOut(); });
@@ -687,7 +773,7 @@
       $(id).addEventListener("change", function () {
         state[id] = this.value || null;
         if (state.from && state.to && state.from > state.to) { if (id === "from") state.to = state.from; else state.from = state.to; showRange(); }
-        render(); if (!state.pos) fitArea();
+        render(); fitArea();
       });
     });
     $("locate").addEventListener("click", locate);
@@ -769,7 +855,7 @@
       state.likes = likes; save("likes", state.likes);
       if (profile) { state.profile = profile; save("profile", state.profile); }
       quiet = false;
-      renderLikes(); renderProfile(); render();
+      renderLikes(); renderProfile(); if (data) { updateWhere(); drawNear(); } render();
     }
     // First sign-in on this device: keep what's here and what's in the account.
     // After that, the account is the record, so a removal on one device sticks everywhere.
@@ -856,7 +942,7 @@
 
   function start() {
     wire();
-    setPressed("area", state.area); setPressed("size", state.size);
+    setPressed("size", state.size);
     if (state.likes.length) $("taste").open = false;
     renderLikes();
     fetch("data/gigs.json", { cache: "no-cache" }).then(function (r) {
@@ -874,7 +960,7 @@
       ["tonight", "week", "month"].some(function (w) { state.when = w; return baseFiltered().length > 0; });
       setPressed("when", state.when);
       showRange();
-      initMap(); renderSources(); renderStations(); render(); fitArea();
+      initMap(); updateWhere(); drawNear(); renderSources(); renderStations(); render(); fitArea();
     }).catch(function () {
       $("count").textContent = "Couldn't load the gigs. Check your connection and refresh the page.";
     });

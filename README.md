@@ -1,6 +1,6 @@
 # Undercard
 
-Small gigs in Glasgow and Edinburgh on a map, matched to the music you like, with how to get there and home.
+Small gigs across Scotland on a map: near you or anywhere, matched to the music you like, with how to get there and home.
 
 Grassroots venues sold 38.7% of the capacity at their ticketed shows in 2025. Gig apps alert you about acts already in your library. Undercard finds the small act you'd like but haven't heard yet, playing near you tonight.
 
@@ -11,7 +11,8 @@ Grassroots venues sold 38.7% of the capacity at their ticketed shows in 2025. Gi
 - **Matching your taste:** add artists you like, and the site highlights acts that Deezer lists as similar. The lookups run in your browser, and your list stays there.
 - **A preview before you buy:** a 30-second clip from Deezer, fetched when you press play.
 - **A profile for getting there and back:** save your postcode or town, how you get about (on foot, bike, train, bus, car or taxi) and your station. Each gig then shows the best way there and back, with routes that open in Google Maps. The profile stays in the browser; only the postcode or town is sent to postcodes.io, and only a location rounded to about 100 metres is kept.
-- **Filters:** tonight, this week, all dates (up to three months ahead) or dates you pick; small, rising or everything; price; within a 20-minute walk; only your saved artists and venues.
+- **Filters:** tonight, this week, all dates (up to three months ahead) or dates you pick; small, rising or everything; price; only your saved artists and venues.
+- **Where:** any town, city or postcode in Scotland, your home or your current location, with a radius from 1 to 60 miles. The map draws the circle and each gig shows how far away it is.
 - **Saves and accounts:** save artists and venues from any gig. Sign in by email to keep them on every device.
 
 ## How it runs

@@ -60,16 +60,41 @@ button { font: inherit; color: inherit; }
 .brand { display: flex; align-items: center; gap: 8px; text-decoration: none; margin-right: auto; }
 .brand span { font: 800 30px/1 var(--display); letter-spacing: 0.01em; }
 .brand-mark { width: 28px; height: 28px; fill: var(--pink-fill); }
-.areas { display: flex; background: var(--card); border: 1px solid var(--line); border-radius: 999px; padding: 3px; order: 3; width: 100%; }
-.areas button { flex: 1; border: 0; background: none; border-radius: 999px; padding: 7px 10px; font-weight: 600; cursor: pointer; }
-.areas button[aria-pressed="true"] { background: var(--ink); color: var(--paper); }
+/* Where gigs are shown from, and how far: one pill. Tapping the place opens the picker below it. */
+.where { order: 3; width: 100%; display: flex; flex-wrap: wrap; gap: 8px; }
+.where-btn, .radius { background: var(--card); border: 1px solid var(--line); border-radius: 999px; min-height: 44px; }
+.where-btn {
+  display: inline-flex; align-items: center; gap: 6px; padding: 6px 14px 6px 10px; cursor: pointer;
+  font-weight: 700; max-width: 100%; min-width: 0;
+}
+.where-btn svg { width: 18px; height: 18px; fill: var(--blue); flex: none; }
+#where-label { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.where-btn::after {
+  content: ""; width: 7px; height: 7px; margin: -3px 2px 0 4px; flex: none;
+  border-right: 2px solid var(--muted); border-bottom: 2px solid var(--muted); transform: rotate(45deg);
+}
+.where-btn[aria-expanded="true"]::after { transform: rotate(-135deg); margin-top: 4px; }
+.radius { flex: 1 1 200px; display: flex; align-items: center; gap: 10px; padding: 0 14px; min-width: 0; }
+.radius label { font-size: 14px; font-weight: 600; color: var(--muted); white-space: nowrap; min-width: 8.5em; }
+.radius input { flex: 1; min-width: 80px; accent-color: var(--blue); height: 28px; }
+.where-box {
+  width: 100%; background: var(--card); border: 1px solid var(--line); border-radius: var(--r);
+  padding: 12px; box-shadow: 0 8px 24px rgba(20, 22, 43, 0.12);
+}
+.where-box .like-form { margin: 0 0 10px; }
+.where-quick { display: flex; flex-wrap: wrap; gap: 6px; }
+.where-quick > span { display: contents; }
+.where-quick .chip { color: var(--ink); }
+.where-quick [data-near="me"] { color: var(--blue); border-color: var(--blue); }
+.where-box .like-status:empty { display: none; }
+.where-box .like-status { margin: 10px 0 0; }
 .top-links { display: flex; align-items: center; gap: 6px; }
 .top-links a { font-weight: 600; text-decoration: none; padding: 8px; }
 .icon-btn { width: 40px; height: 40px; border-radius: 50%; border: 1px solid var(--line); background: var(--card); display: grid; place-items: center; cursor: pointer; }
 .icon-btn svg { width: 18px; height: 18px; fill: var(--ink); }
-@media (min-width: 640px) {
-  .areas { order: 0; width: auto; }
-  .areas button { flex: none; }
+@media (min-width: 900px) {
+  .where { order: 0; width: auto; flex: 0 1 560px; flex-wrap: nowrap; position: relative; }
+  .where-box { position: absolute; top: calc(100% + 6px); left: 0; width: 420px; z-index: 1100; }
 }
 
 .notice { margin: 0; padding: 10px 16px; background: var(--pink-soft); color: var(--ink); font-size: 15px; }
@@ -255,6 +280,11 @@ button { font: inherit; color: inherit; }
 .you-link { display: inline-flex; align-items: center; gap: 4px; border: 1px solid var(--line); background: var(--card); border-radius: 999px; padding: 7px 12px 7px 9px !important; max-width: 140px; }
 .you-link svg { width: 16px; height: 16px; fill: var(--pink-fill); flex: none; }
 .you-link span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-size: 14px; }
+@media (max-width: 440px) {
+  /* Keep the header to the brand and three buttons on one line; the home button keeps its label for screen readers. */
+  .you-link { width: 40px; height: 40px; padding: 0 !important; justify-content: center; }
+  .you-link span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
+}
 .profile { margin-bottom: 10px; }
 .modes { border: 0; padding: 0; margin: 4px 0 14px; display: flex; flex-wrap: wrap; gap: 6px; }
 .modes legend { font-size: 14px; font-weight: 600; padding: 0; margin-bottom: 8px; }
