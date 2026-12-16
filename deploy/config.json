@@ -213,6 +213,27 @@
         60.86,
         -0.73
       ]
+    ],
+    "postcode_areas": [
+      "AB",
+      "DD",
+      "DG",
+      "EH",
+      "FK",
+      "G",
+      "HS",
+      "IV",
+      "KA",
+      "KW",
+      "KY",
+      "ML",
+      "PA",
+      "PH",
+      "TD",
+      "ZE"
+    ],
+    "not_postcode_districts": [
+      "TD15"
     ]
   }
 }

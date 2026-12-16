@@ -302,6 +302,13 @@ class CoverageTests(unittest.TestCase):
         c = {"source": "venue", "source_id": "123", "title": "X"}
         self.assertEqual(len(build.unique_listings([a, b, c])), 2)
 
+    def test_only_scottish_venues(self):
+        cov = CONFIG["coverage"]
+        gig = lambda pc: {"venue": {"postcode": pc}}
+        for pc, keep in [("G4 9AW", True), ("EH1 1JG", True), ("DG1 1BW", True), ("ZE1 0AA", True), ("CA3 8RN", False),
+                         ("NE1 4AA", False), ("TD15 1AA", False), ("TD1 1SP", True), ("", True), (None, True)]:
+            self.assertEqual(build.in_coverage(gig(pc), cov), keep, pc)
+
     def test_config_covers_scotland(self):
         config = CONFIG
         ids = {a["id"] for a in config["areas"]}

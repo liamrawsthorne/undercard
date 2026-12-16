@@ -83,6 +83,19 @@ def fetch_added(config, venues, env=os.environ, log=print):
 
 # ---------------------------------------------------------------- merging
 
+def in_coverage(gig, coverage):
+    """Search circles near the border reach into England. Keep a venue only if its postcode is
+    in the covered postcode areas; venues without a postcode are kept."""
+    areas = set((coverage or {}).get("postcode_areas") or [])
+    pc = re.sub(r"\s+", "", str((gig.get("venue") or {}).get("postcode") or "")).upper()
+    if not areas or not re.match(r"^[A-Z]{1,2}\d", pc):
+        return True
+    district = re.match(r"^([A-Z]{1,2}\d[A-Z\d]?)(?=\d[A-Z]{2}$)", pc)
+    if district and district.group(1) in set(coverage.get("not_postcode_districts") or []):
+        return False
+    return re.match(r"^[A-Z]{1,2}", pc).group(0) in areas
+
+
 def unique_listings(raw):
     """Overlapping search circles return the same listing more than once."""
     seen, unique = set(), []
@@ -169,7 +182,7 @@ def run(config, state, out, web, env=os.environ, now=None, log=print):
         status["venue"] = {"state": "ok" if got or not problems else "failed", "gigs": len(got),
                            "sites": len([s for s in config["venue_sites"] if s.get("enabled", True)]),
                            "problems": problems}
-    raw = unique_listings(raw)
+    raw = [g for g in unique_listings(raw) if in_coverage(g, config.get("coverage"))]
     raw = [g for g in raw if not sources.not_a_gig(g.get("title"), named_acts=bool(g.get("performers")) and
                                                    norm(g["performers"][0]) != norm(g.get("title")))]
     venues = places.Venues()
@@ -244,7 +257,8 @@ def assemble(config, gigs, venue_items, cache, stations, status, now, sample=Fal
         "days_ahead": config["days_ahead"],
         "accounts": accounts_config(config),
         "areas": [{k: a[k] for k in ("id", "name", "lat", "lon")} for a in config["areas"]],
-        "coverage": config.get("coverage") or {"name": "Glasgow and Edinburgh", "bounds": None},
+        "coverage": {k: v for k, v in (config.get("coverage") or {"name": "Glasgow and Edinburgh", "bounds": None}).items()
+                     if k in ("name", "bounds")},
         "sizes": config["sizes"],
         "sources": status,
         "listed_in": {str(k): v for k, v in sorted(counts.items())},
